@@ -143,8 +143,9 @@ export class EventSender {
 
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<void>((resolve) => {
+      // Exception to "timers never keep the process alive": during close() the process must
+      // survive the last bounded send, so this timer (and the retry sleep) stay ref'd.
       timeout = setTimeout(resolve, Math.max(0, timeoutMs));
-      timeout.unref();
     });
     await Promise.race([this.flush(), expired]);
     clearTimeout(timeout);
@@ -249,7 +250,8 @@ export class EventSender {
     if (this.abandoned) return Promise.resolve();
     return new Promise<void>((resolve) => {
       const timer = setTimeout(done, ms);
-      timer.unref();
+      // Ref'd while close() runs (bounded by its timeout); unref'd otherwise.
+      if (!this.closing) timer.unref();
       this.wakeSleep = done;
       function done(): void {
         clearTimeout(timer);
