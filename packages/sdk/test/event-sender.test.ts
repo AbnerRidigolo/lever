@@ -187,6 +187,8 @@ describe('event sender, timing (fake timers)', () => {
       expect(stub).toHaveBeenCalledTimes(1);
       expect(logger.at('error')).toHaveLength(1);
       expect(logger.at('error')[0]?.fields).toMatchObject({ status });
+      // The refused batch (1 event) is lost and counted; the rest stays queued, unsent.
+      expect(sender.counters.dropped).toBe(1);
       await sender.close(0);
     }
   });
@@ -345,6 +347,7 @@ describe('event sender, real HTTP (fake collector)', () => {
     expect(logger.at('error')).toHaveLength(1);
     expect(logger.at('error')[0]?.fields).toMatchObject({ status: 400, events: 2 });
     expect(sender.counters.sent).toBe(2);
+    expect(sender.counters.dropped).toBe(2);
     await sender.close(0);
   });
 
@@ -364,7 +367,7 @@ describe('event sender, real HTTP (fake collector)', () => {
     await sender.flush();
 
     expect(collector.requests).toHaveLength(1);
-    expect(sender.counters).toEqual({ sent: 1, retried: 0, rejected: 1 });
+    expect(sender.counters).toEqual({ sent: 1, retried: 0, rejected: 1, dropped: 0 });
     const warning = logger.at('warn')[0];
     expect(warning?.fields).toMatchObject({ rejected: 1, codes: { invalid_event: 1 } });
     await sender.close(0);

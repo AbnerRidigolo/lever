@@ -33,7 +33,7 @@ export interface LeverEventMetrics {
   sent: number;
   /** Events sent again after a failed attempt (an event can be counted more than once). */
   retried: number;
-  /** Events discarded: invalid, too large for a batch, or evicted from a full queue. */
+  /** Events discarded: invalid, too large for a batch, evicted from a full queue, or lost with a batch the collector refused (4xx). */
   dropped: number;
   /** Events the collector refused as invalid inside an accepted batch. */
   rejected: number;

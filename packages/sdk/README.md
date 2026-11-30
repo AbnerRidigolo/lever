@@ -60,9 +60,9 @@ Opções fora desses limites fazem `createLeverClient` lançar `TypeError` (prog
 
 ### `track` e `flush`
 
-- `lever.track(name, user, properties?)` enfileira o evento e volta na hora (sem I/O). O envio acontece em segundo plano. O `name` é snake_case de 1 a 64 caracteres (`EVENT_NAME_PATTERN`); `properties` é um mapa plano de textos (até 1024 caracteres), números e booleanos, com até 32 chaves. Cada evento ganha um `eventId` (UUID) e um `timestamp` no momento da chamada.
-- **`track` nunca lança.** Nome ou propriedades inválidos, `user` sem `id` ou qualquer erro interno descartam o evento, somam em `dropped` e geram um aviso no log (uma vez por causa) com o motivo, sem o id do usuário nem os valores das propriedades.
-- `lever.flush()` resolve quando tudo o que estava na fila (e o lote em envio) na hora da chamada foi enviado, descartado ou recusado como inválido. Com o coletor fora do ar, espera as novas tentativas. Também resolve se o envio parou (API key recusada) ou o cliente fechou. Nunca rejeita.
+- `lever.track(name, user, properties?)` enfileira o evento e volta sem esperar a rede: o envio acontece em segundo plano. A chamada que completa um lote (cerca de uma em cada `maxBatchSize`) serializa esse lote dentro da própria chamada. O `name` é snake_case de 1 a 64 caracteres (`EVENT_NAME_PATTERN`); `properties` é um mapa plano de textos (até 1024 caracteres), números e booleanos, com até 32 chaves. Cada evento ganha um `eventId` (UUID) e um `timestamp` no momento da chamada.
+- **`track` nunca lança.** Nome ou propriedades inválidos, `user` sem `id` ou qualquer erro interno descartam o evento, somam em `dropped` e geram um aviso no log, uma vez por nome de evento inválido (e uma vez para erros internos inesperados), com o motivo, sem o id do usuário nem os valores das propriedades.
+- `lever.flush()` resolve quando tudo o que estava na fila (e o lote em envio) na hora da chamada foi enviado, descartado ou recusado como inválido. Com o coletor fora do ar, espera as novas tentativas. Também resolve se o envio parou (API key recusada) ou o cliente fechou. Nunca rejeita. **`flush()` não tem timeout**: com o coletor fora do ar pode esperar indefinidamente; só o `close()` é limitado (`closeTimeoutMs`).
 
 ### Coletor fora do ar
 
@@ -106,7 +106,7 @@ Meta: p99 abaixo de 0,1 ms. `pnpm --filter @lever/sdk bench` mede `track()` com 
   - `enqueued`: eventos que entraram na fila (`track` válidos e primeiras exposições);
   - `sent`: eventos que o coletor aceitou;
   - `retried`: eventos reenviados depois de uma tentativa que falhou (um evento pode ser contado mais de uma vez);
-  - `dropped`: eventos descartados (inválidos, grandes demais para um lote ou os mais antigos de uma fila cheia);
+  - `dropped`: eventos descartados: inválidos, grandes demais para um lote, os mais antigos de uma fila cheia, e os de um lote que o coletor recusou (outro 4xx, ou 401/403, em que o lote não volta para a fila);
   - `rejected`: eventos que o coletor recusou como inválidos dentro de um lote aceito;
   - `queueSize`: eventos esperando na fila, sem contar o lote em envio.
 

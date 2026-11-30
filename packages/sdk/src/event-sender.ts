@@ -29,6 +29,8 @@ export interface EventSenderCounters {
   sent: number;
   retried: number;
   rejected: number;
+  /** Events lost with a batch the collector refused (other 4xx, or 401/403). */
+  dropped: number;
 }
 
 type Outcome =
@@ -70,7 +72,7 @@ function parseRetryAfter(value: string | null, now: number): number {
  * Nothing here throws or rejects.
  */
 export class EventSender {
-  readonly counters: EventSenderCounters = { sent: 0, retried: 0, rejected: 0 };
+  readonly counters: EventSenderCounters = { sent: 0, retried: 0, rejected: 0, dropped: 0 };
 
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
@@ -204,6 +206,7 @@ export class EventSender {
         this.settle(batch.length);
         return;
       case 'drop':
+        counters.dropped += batch.length;
         options.logger.error(
           { status: outcome.status, events: batch.length },
           'collector refused the batch; dropping it',
@@ -211,6 +214,7 @@ export class EventSender {
         this.settle(batch.length);
         return;
       case 'halt':
+        counters.dropped += batch.length;
         options.logger.error(
           { status: outcome.status, events: batch.length },
           'collector refused the API key; event sending is stopped',

@@ -271,7 +271,8 @@ class Client implements LeverClient {
               enqueued: this.counters.eventsEnqueued,
               sent: events.sender.counters.sent,
               retried: events.sender.counters.retried,
-              dropped: this.counters.eventsDropped + events.queue.dropped,
+              dropped:
+                this.counters.eventsDropped + events.queue.dropped + events.sender.counters.dropped,
               rejected: events.sender.counters.rejected,
               queueSize: events.queue.size,
             },

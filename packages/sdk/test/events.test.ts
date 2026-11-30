@@ -215,6 +215,14 @@ describe('close and metrics', () => {
     });
   });
 
+  it('counts events lost to a refused batch (other 4xx) as dropped', async () => {
+    const { client } = await setup([{ status: 400, body: { error: 'bad' } }]);
+    client.track('purchase', brUser);
+    client.track('purchase', brUser);
+    await client.flush();
+    expect(client.getMetrics().events).toMatchObject({ enqueued: 2, sent: 0, dropped: 2 });
+  });
+
   it('counts retried events when the collector fails', async () => {
     const { client } = await setup([{ status: 503 }]);
     client.track('purchase', brUser);
