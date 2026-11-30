@@ -29,6 +29,7 @@
   "devDependencies": {
     "@lever/config": "workspace:*",
     "@lever/db": "workspace:*",
+    "@lever/collector": "workspace:*",
     "@lever/decision": "workspace:*",
     "@testcontainers/postgresql": "12.2.1",
     "@types/node": "24.19.2",
