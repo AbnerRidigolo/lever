@@ -6,7 +6,7 @@
 | ---------- | --------------------------------------------------------------------------------------------------- |
 | Spec       | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                                    |
 | Etapa      | `sdk-events` (seção 12, ordem 1)                                                                    |
-| Status     | Rascunho (30/11/2026), aguardando aprovação do autor, principalmente das decisões D1 a D8           |
+| Status     | Aprovado pelo autor em 30/11/2026 (D1 a D8 aceitas; execução por subagentes)                        |
 | Escopo     | `packages/sdk`                                                                                      |
 | Depende de | `base-002` e `collector` mesclados (contratos de eventos e o coletor real para o teste de contrato) |
 
