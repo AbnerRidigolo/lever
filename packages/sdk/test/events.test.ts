@@ -233,3 +233,46 @@ describe('close and metrics', () => {
     expect(client.getMetrics().events).toMatchObject({ enqueued: 5, dropped: 3, queueSize: 2 });
   });
 });
+
+describe('hostile input never throws (focus 3)', () => {
+  const SECRET = 'SECRET-MARKER-9f3a';
+
+  function throwingGetter(): never {
+    return Object.defineProperty({}, 'boom', {
+      enumerable: true,
+      get() {
+        throw new Error(SECRET);
+      },
+    }) as never;
+  }
+
+  it('002/AC-1.7: track with a throwing getter, a circular object and a null user does not throw', async () => {
+    const { client, logger } = await setup();
+    const circular: Record<string, unknown> = { note: SECRET };
+    circular.self = circular;
+    const nullUser = null as never;
+
+    expect(() => {
+      client.track('getter_case', brUser, throwingGetter());
+      client.track('circular_case', brUser, circular as never);
+      client.track('null_user', nullUser, { note: SECRET });
+    }).not.toThrow();
+
+    expect(client.getMetrics().events).toMatchObject({ enqueued: 0, dropped: 3 });
+    expect(logger.at('warn', 'track failed unexpectedly; event dropped')).toHaveLength(1);
+    expect(JSON.stringify(logger.entries)).not.toContain(SECRET);
+    expect(JSON.stringify(logger.entries)).not.toContain(brUser.id);
+  });
+
+  it('getVariant with a user whose attributes getter throws does not throw', async () => {
+    const { client, logger } = await setup();
+    const user = { id: 'hostile-user', attributes: throwingGetter() };
+    let variant: string | null | undefined;
+    expect(() => {
+      variant = client.getVariant('checkout-layout', user);
+    }).not.toThrow();
+    expect(variant).toBeNull();
+    expect(JSON.stringify(logger.entries)).not.toContain(SECRET);
+    expect(JSON.stringify(logger.entries)).not.toContain('hostile-user');
+  });
+});

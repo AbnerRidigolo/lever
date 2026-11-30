@@ -97,6 +97,11 @@ function matchesFlagType(type: FlagType, value: FlagValue): boolean {
   }
 }
 
+/** Error class name only: messages can carry input values. */
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
+}
+
 interface EventDelivery {
   queue: EventQueue;
   sender: EventSender;
@@ -232,9 +237,15 @@ class Client implements LeverClient {
         return;
       }
       this.enqueueEvent(events, reason, `track:${name}`);
-    } catch {
-      // track() never throws into the app, whatever the input was.
+    } catch (error) {
+      // track() never throws into the app, whatever the input was. The error is logged by name
+      // only: its message could echo input values.
       this.counters.eventsDropped += 1;
+      this.warnOnce(
+        'track-error',
+        { errorName: errorName(error) },
+        'track failed unexpectedly; event dropped',
+      );
     }
   }
 
@@ -354,7 +365,11 @@ class Client implements LeverClient {
       this.enqueueEvent(events, result.data, 'exposure');
     } catch (error) {
       this.counters.eventsDropped += 1;
-      this.warnOnce('exposure-queue', { err: error }, 'exposure could not be queued');
+      this.warnOnce(
+        'exposure-queue',
+        { errorName: errorName(error) },
+        'exposure could not be queued',
+      );
     }
   }
 
@@ -455,7 +470,11 @@ class Client implements LeverClient {
   }
 
   private isValidUser(user: UserContext): boolean {
-    if (userContextSchema.safeParse(user).success) return true;
+    try {
+      if (userContextSchema.safeParse(user).success) return true;
+    } catch {
+      // A hostile object (throwing getter) is an invalid user, never an exception for the app.
+    }
     this.warnOnce('invalid-user', {}, 'invalid user context; serving the default value');
     return false;
   }
