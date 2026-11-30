@@ -86,6 +86,22 @@ describe('event queue (002 US-1)', () => {
     expect(queue.takeBatch(500)).toHaveLength(1);
   });
 
+  it('splits a batch that is exactly one byte over the limit', () => {
+    const wrapper = Buffer.byteLength(JSON.stringify({ events: [] }));
+    const target = (MAX_BATCH_BYTES - wrapper - 1) / 2 + 1;
+    const base = Buffer.byteLength(JSON.stringify(makeEvent(1, 1)));
+    const queue = new EventQueue({ maxSize: 10 });
+    for (let index = 1; index <= 2; index += 1) {
+      const event = makeEvent(index, 1);
+      event.properties = { note: 'x'.repeat(1 + target - base) };
+      expect(Buffer.byteLength(JSON.stringify(event))).toBe(target);
+      queue.push(event);
+    }
+    expect(queue.takeBatch(500)).toHaveLength(1);
+    expect(queue.takeBatch(500)).toHaveLength(1);
+    expect(queue.takeBatch(500)).toHaveLength(0);
+  });
+
   it('a single event larger than the byte limit is reported as too large', () => {
     const queue = new EventQueue({ maxSize: 10 });
     const huge = makeEvent(1, MAX_BATCH_BYTES);
@@ -93,15 +109,15 @@ describe('event queue (002 US-1)', () => {
     expect(queue.isTooLarge(makeEvent(2, 1_000))).toBe(false);
   });
 
-  it('drops a too-large event at the head instead of stalling the queue', () => {
+  it('push rejects a too-large event without queueing or counting it', () => {
     const queue = new EventQueue({ maxSize: 10 });
     const small = makeEvent(2);
-    queue.push(makeEvent(1, MAX_BATCH_BYTES));
-    queue.push(small);
+    expect(queue.push(makeEvent(1, MAX_BATCH_BYTES))).toBe('too_large');
+    expect(queue.push(small)).toBe('queued');
 
+    expect(queue.size).toBe(1);
+    expect(queue.dropped).toBe(0);
     expect(ids(queue.takeBatch(10))).toEqual(ids([small]));
-    expect(queue.dropped).toBe(1);
-    expect(queue.size).toBe(0);
   });
 
   it('002/AC-1.4: unshift puts a failed batch back in front in the same order', () => {
@@ -137,5 +153,31 @@ describe('event queue (002 US-1)', () => {
     expect(ids(queue.takeBatch(10))).toEqual(
       ids([makeEvent(3), makeEvent(10), makeEvent(11), makeEvent(12)]),
     );
+  });
+
+  it('releases dropped and taken events eagerly and keeps order across compaction', () => {
+    const live = (queue: EventQueue): number =>
+      (queue as unknown as { items: unknown[] }).items.filter((item) => item !== undefined).length;
+    const queue = new EventQueue({ maxSize: 2_000 });
+    const events = Array.from({ length: 5_000 }, (_, index) => makeEvent(index));
+    for (const event of events) queue.push(event);
+
+    expect(queue.size).toBe(2_000);
+    expect(queue.dropped).toBe(3_000);
+    expect(live(queue)).toBe(2_000);
+
+    const batch = queue.takeBatch(500);
+    expect(live(queue)).toBe(1_500);
+    queue.unshift(batch.slice(100));
+    expect(queue.size).toBe(1_900);
+    expect(live(queue)).toBe(1_900);
+
+    expect(ids(queue.takeBatch(500))).toEqual(ids(events.slice(3_100, 3_600)));
+    const rest: CollectorEvent[] = [];
+    for (let next = queue.takeBatch(500); next.length > 0; next = queue.takeBatch(500)) {
+      rest.push(...next);
+    }
+    expect(ids(rest)).toEqual(ids(events.slice(3_600)));
+    expect(live(queue)).toBe(0);
   });
 });
