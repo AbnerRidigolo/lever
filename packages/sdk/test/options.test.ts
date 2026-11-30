@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_CLOSE_TIMEOUT_MS,
+  DEFAULT_EXPOSURE_DEDUP_SIZE,
+  DEFAULT_FLUSH_INTERVAL_MS,
   DEFAULT_HEARTBEAT_TIMEOUT_MS,
   DEFAULT_INITIAL_DELAY_MS,
+  DEFAULT_MAX_BATCH_SIZE,
   DEFAULT_MAX_DELAY_MS,
+  DEFAULT_MAX_QUEUE_SIZE,
   resolveOptions,
 } from '../src/options.js';
 import { capturingLogger, TEST_API_KEY } from './helpers.js';
@@ -67,5 +72,63 @@ describe('client options (Zod at the boundary)', () => {
 
   it('rejects a missing options object', () => {
     expect(() => resolveOptions(undefined)).toThrow('(root)');
+  });
+
+  describe('events option (sdk-events D1)', () => {
+    const collector = 'http://localhost:4100';
+
+    it('leaves events undefined when the option is not passed', () => {
+      expect(resolveOptions(valid).events).toBeUndefined();
+    });
+
+    it('applies the D1 defaults', () => {
+      const events = resolveOptions({ ...valid, events: { url: collector } }).events;
+      expect(events).toEqual({
+        url: collector,
+        flushIntervalMs: 5_000,
+        maxBatchSize: 100,
+        maxQueueSize: 10_000,
+        exposureDedupSize: 10_000,
+        closeTimeoutMs: 5_000,
+      });
+      expect(DEFAULT_FLUSH_INTERVAL_MS).toBe(5_000);
+      expect(DEFAULT_MAX_BATCH_SIZE).toBe(100);
+      expect(DEFAULT_MAX_QUEUE_SIZE).toBe(10_000);
+      expect(DEFAULT_EXPOSURE_DEDUP_SIZE).toBe(10_000);
+      expect(DEFAULT_CLOSE_TIMEOUT_MS).toBe(5_000);
+    });
+
+    it('accepts overrides and the batch size bounds 1 and 500', () => {
+      expect(
+        resolveOptions({ ...valid, events: { url: collector, maxBatchSize: 1 } }).events
+          ?.maxBatchSize,
+      ).toBe(1);
+      expect(
+        resolveOptions({
+          ...valid,
+          events: { url: collector, maxBatchSize: 500, flushIntervalMs: 50 },
+        }).events,
+      ).toMatchObject({ maxBatchSize: 500, flushIntervalMs: 50 });
+    });
+
+    it.each([
+      ['maxBatchSize 0', { url: collector, maxBatchSize: 0 }, 'events.maxBatchSize'],
+      ['maxBatchSize 501', { url: collector, maxBatchSize: 501 }, 'events.maxBatchSize'],
+      ['invalid url', { url: 'not a url' }, 'events.url'],
+      ['non http url', { url: 'ftp://host' }, 'events.url'],
+      ['missing url', {}, 'events.url'],
+    ])('rejects %s', (_name, events, path) => {
+      expect(() => resolveOptions({ ...valid, events })).toThrow(path);
+    });
+
+    it('never puts the api key in the error message of an invalid url', () => {
+      try {
+        resolveOptions({ ...valid, events: { url: 'not a url' } });
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(TypeError);
+        expect(String(error)).not.toContain(TEST_API_KEY);
+      }
+    });
   });
 });
