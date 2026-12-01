@@ -6,7 +6,7 @@
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Spec       | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                                                                                  |
 | Etapa      | `pipeline` (seção 12, ordem 1)                                                                                                                    |
-| Status     | Rascunho (01/12/2026), aguardando aprovação do autor, principalmente das decisões D1 a D9                                                         |
+| Status     | Aprovado pelo autor em 01/12/2026 (D1 a D9 aceitas; execução por subagentes)                                                                      |
 | Escopo     | `services/pipeline`, `data/spark`, `data/dbt`, os serviços `spark` e `dbt` do compose, o catálogo `postgres` do Trino, um job de CI e ADR-009/010 |
 | Depende de | `base-002`, `collector` e `sdk-events` mesclados                                                                                                  |
 
