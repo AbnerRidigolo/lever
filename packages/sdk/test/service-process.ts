@@ -82,7 +82,7 @@ export class ServiceProcess {
     const child = this.child;
     this.child = undefined;
     if (child === undefined) return;
-    if (child.exitCode !== null) return;
+    if (child.exitCode !== null || child.signalCode !== null) return;
     await new Promise<void>((resolve) => {
       child.once('exit', () => {
         resolve();

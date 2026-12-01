@@ -67,9 +67,9 @@ Opções fora desses limites fazem `createLeverClient` lançar `TypeError` (prog
 ### Coletor fora do ar
 
 - **Erro de rede, timeout (10 s por requisição), 5xx ou 429:** o lote volta para a frente da fila com os mesmos `eventId` e na mesma ordem (a deduplicação da silver depende disso, AC-1.4) e é reenviado com backoff de 500 ms a 30 s, com jitter. O cabeçalho `Retry-After` (segundos ou data) vale como atraso mínimo, limitado a 10 minutos.
-- **202:** o lote foi aceito. Eventos que o coletor recusou como inválidos (`rejected`) não voltam para a fila: são contados em `rejected` e o log traz só a contagem por código.
+- **2xx (em geral 202):** o lote foi aceito; qualquer 2xx vale, não só o 202. Eventos que o coletor recusou como inválidos (`rejected`) não voltam para a fila: são contados em `rejected` e o log traz só a contagem por código.
 - **Outro 4xx** (400, 413...): o lote é descartado, com um erro no log (AC-1.5).
-- **401 e 403:** a API key não vale para o coletor. O envio **para** até o app recriar o cliente, em vez de descartar lote atrás de lote.
+- **401 e 403:** a API key não vale para o coletor. O envio **para** até o app recriar o cliente, em vez de descartar lote atrás de lote. Só o lote recusado conta em `dropped`; os eventos que ainda esperavam na fila continuam em `queueSize` (não são contados como descartados).
 
 ### Limites de memória
 
