@@ -308,6 +308,29 @@ describe('event sender, timing (fake timers)', () => {
     }
   });
 
+  it('002/NFR-004: enqueue never sends or serializes a batch inside the call', async () => {
+    const stub = scriptedFetch();
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      const { sender } = build({ fetch: stub, maxBatchSize: 2 });
+      sender.enqueue(makeEvent(1));
+      stringify.mockClear();
+      sender.enqueue(makeEvent(2)); // fills the batch
+      expect(stub).not.toHaveBeenCalled();
+      // push() sizes the single event; no batch body ({ events }) is built inside the call.
+      expect(
+        stringify.mock.calls.some(
+          ([value]) => (value as { events?: unknown }).events !== undefined,
+        ),
+      ).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stub).toHaveBeenCalledTimes(1);
+      await sender.close(0);
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
   it('close() resolves with nothing unsent when the collector is healthy', async () => {
     const stub = scriptedFetch();
     const { sender, logger } = build({ fetch: stub });

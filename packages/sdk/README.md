@@ -60,7 +60,7 @@ Opções fora desses limites fazem `createLeverClient` lançar `TypeError` (prog
 
 ### `track` e `flush`
 
-- `lever.track(name, user, properties?)` enfileira o evento e volta sem esperar a rede: o envio acontece em segundo plano. A chamada que completa um lote (cerca de uma em cada `maxBatchSize`) serializa esse lote dentro da própria chamada. O `name` é snake_case de 1 a 64 caracteres (`EVENT_NAME_PATTERN`); `properties` é um mapa plano de textos (até 1024 caracteres), números e booleanos, com até 32 chaves. Cada evento ganha um `eventId` (UUID) e um `timestamp` no momento da chamada.
+- `lever.track(name, user, properties?)` enfileira o evento e volta sem esperar a rede: o envio acontece em segundo plano. Quando a fila chega a `maxBatchSize`, o envio antecipado é agendado para o próximo ciclo do event loop (`setImmediate`): o `track()` só valida e empurra o evento na fila, e o lote é serializado fora da chamada. O `name` é snake_case de 1 a 64 caracteres (`EVENT_NAME_PATTERN`); `properties` é um mapa plano de textos (até 1024 caracteres), números e booleanos, com até 32 chaves. Cada evento ganha um `eventId` (UUID) e um `timestamp` no momento da chamada.
 - **`track` nunca lança.** Nome ou propriedades inválidos, `user` sem `id` ou qualquer erro interno descartam o evento, somam em `dropped` e geram um aviso no log, uma vez por nome de evento inválido (e uma vez para erros internos inesperados), com o motivo, sem o id do usuário nem os valores das propriedades.
 - `lever.flush()` resolve quando tudo o que estava na fila (e o lote em envio) na hora da chamada foi enviado, descartado ou recusado como inválido. Com o coletor fora do ar, espera as novas tentativas. Também resolve se o envio parou (API key recusada) ou o cliente fechou. Nunca rejeita. **`flush()` não tem timeout**: com o coletor fora do ar pode esperar indefinidamente; só o `close()` é limitado (`closeTimeoutMs`).
 
@@ -90,10 +90,10 @@ Meta: p99 abaixo de 0,1 ms. `pnpm --filter @lever/sdk bench` mede `track()` com 
 
 | Caso             | p99       | média     |
 | ---------------- | --------- | --------- |
-| sem propriedades | 0,0114 ms | 0,0047 ms |
-| 3 propriedades   | 0,0229 ms | 0,0064 ms |
+| sem propriedades | 0,0493 ms | 0,0103 ms |
+| 3 propriedades   | 0,0556 ms | 0,0127 ms |
 
-(Medido numa máquina de desenvolvimento; o bench imprime os números e não reprova a suíte por causa da meta.)
+(Medido com o envio em regime contínuo: o bench cede o event loop a cada 256 chamadas para o remetente trabalhar, e os números incluem o custo do `await` do próprio bench. Medido numa máquina de desenvolvimento; o bench imprime os números e não reprova a suíte por causa da meta.)
 
 ## Métricas (seção 10 da spec)
 

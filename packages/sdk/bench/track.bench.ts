@@ -37,6 +37,12 @@ afterAll(async () => {
 });
 
 let counter = 0;
+let iterations = 0;
+/** Lets the sender run between iterations (macrotask), so the bench measures steady-state sending. */
+async function yieldSometimes(): Promise<void> {
+  iterations += 1;
+  if (iterations % 256 === 0) await new Promise((resolve) => setImmediate(resolve));
+}
 function nextUser() {
   counter += 1;
   return { id: `user-${counter}`, attributes: { country: 'BR', device: 'mobile' } };
@@ -45,11 +51,13 @@ function nextUser() {
 describe('track benchmark (NFR-004)', () => {
   it('NFR-004: p99 of track below 0.1 ms', async ({ bench }) => {
     const results = await bench.compare(
-      bench('track (no properties)', () => {
+      bench('track (no properties)', async () => {
         client.track('page_view', nextUser());
+        await yieldSometimes();
       }),
-      bench('track (3 properties)', () => {
+      bench('track (3 properties)', async () => {
         client.track('add_to_cart', nextUser(), { sku: 'sku-1', quantity: 2, gift: false });
+        await yieldSometimes();
       }),
     );
     for (const name of ['track (no properties)', 'track (3 properties)'] as const) {
@@ -59,5 +67,7 @@ describe('track benchmark (NFR-004)', () => {
       );
       expect(latency.p99).toBeLessThan(1);
     }
+    // What was measured: how many events were queued, sent and dropped during the run.
+    console.info(`events after the run: ${JSON.stringify(client.getMetrics().events)}`);
   });
 });

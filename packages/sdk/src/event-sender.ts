@@ -79,6 +79,7 @@ export class EventSender {
   private readonly requestTimeoutMs: number;
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
+  private kickScheduled = false;
   private halted = false;
   /** Set when close() gives up (or finishes): nothing is sent after it. */
   private abandoned = false;
@@ -111,7 +112,9 @@ export class EventSender {
     } catch {
       return 'too_large';
     }
-    if (result === 'queued' && this.options.queue.size >= this.options.maxBatchSize) this.kick();
+    if (result === 'queued' && this.options.queue.size >= this.options.maxBatchSize) {
+      this.scheduleKick();
+    }
     return result;
   }
 
@@ -167,6 +170,19 @@ export class EventSender {
       this.options.logger.warn({ unsent }, 'lever sdk closed with events that were not sent');
     }
     return { unsent };
+  }
+
+  /**
+   * The early send runs on a later macrotask, never inside `track()`: the call that fills a batch
+   * stays O(push) and the batch is serialized off the caller's path (NFR-004, by design).
+   */
+  private scheduleKick(): void {
+    if (this.kickScheduled) return;
+    this.kickScheduled = true;
+    setImmediate(() => {
+      this.kickScheduled = false;
+      this.kick();
+    });
   }
 
   private kick(): void {
