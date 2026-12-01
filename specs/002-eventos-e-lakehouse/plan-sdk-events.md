@@ -230,6 +230,61 @@ Cada tarefa vira um commit em Conventional Commits.
 | Exportar as métricas no Prometheus e instrumentar a loja (US-10) | Fora: worktree `store-002`                |
 | Lado do coletor (US-2)                                           | Fora: já entregue na worktree `collector` |
 
-## 5. Execução
+## 5. Execução (01/12/2026)
 
-A preencher na T6.
+Etapa concluída. Tarefas e commits:
+
+| Tarefa  | Commit                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------ |
+| T1      | `28d0b93` feat(sdk): add events options and sdk version                                    |
+| T2      | `5cbf74f` feat(sdk): add a bounded event queue with byte-aware batching                    |
+| T2      | `f5cc287` fix(sdk): release queued events eagerly and report oversized pushes              |
+| T3      | `6c6470a` feat(sdk): send event batches to the collector with retry                        |
+| T3      | `f6acca9` fix(sdk): keep the process alive for the bounded close of the event sender       |
+| T4      | `b33a097` feat(sdk): track events and send exposures to the collector                      |
+| T4      | `126c824` fix(sdk): log swallowed track errors and test hostile input                      |
+| T5      | `fbb50ee` test(sdk): add collector contract test, track benchmark and docs                 |
+| T5      | `882b9fd` fix(sdk): count dropped batches and harden contract test cleanup                 |
+| Final A | `704382e` fix(sdk): make close() attempt a last send during backoff and harden error paths |
+| Final B | `24f0c70` perf(sdk): never serialize a batch inside track()                                |
+| Final C | `a2e3295` docs(sdk): align README with response handling                                   |
+| Final   | `ad026b3` test(store): add events to the LeverClientMetrics fixture (typecheck do `store`) |
+
+Desvios e decisões em relação ao plano:
+
+- **`push` devolve `queued | too_large`.** A fila informa ao remetente quando um evento sozinho não cabe em um lote; o `track()` o conta como descartado.
+- **O remetente tem o próprio `Backoff`**, independente do backoff do stream (500 ms a 30 s).
+- **Timers com `ref` durante o `close()`.** Exceção à regra "timers não seguram o processo": durante o `close()` o timer do limite e o da espera do backoff ficam com `ref`, para o processo sobreviver ao último envio limitado. Fora do `close()` continuam com `unref`.
+- **O remetente conta os lotes descartados** (outro 4xx e 401/403) em `dropped`, e `getMetrics().events.dropped` os soma.
+- **Serviço de decisão real no teste de contrato.** O teste de contrato usa o serviço de decisão e o coletor reais (Testcontainers), não só os falsos.
+- **T6 incorporada à rodada de correções finais.** A verificação final rodou depois dos commits A, B e C da revisão final.
+- **`close()` durante um backoff faz uma última tentativa.** "Um último `flush()`" significa uma tentativa imediata, mesmo que haja um backoff pendente: o `close()` acorda a espera e zera o backoff antes de esperar o limite `closeTimeoutMs`. Antes, o `close()` esperava o limite inteiro sem enviar e reportava tudo como não enviado, mesmo com o coletor de volta.
+- **O envio antecipado é assíncrono.** O lote cheio é enviado em um `setImmediate`, nunca dentro do `track()`; assim o `track()` é sempre O(push) e o NFR-004 vale por construção.
+- **Correções da revisão final:**
+  - o `track()` e a fila de exposições não lançam nem diante de um erro hostil (o nome do erro é lido dentro de `try`);
+  - um logger do app que lança não vira rejeição não tratada no laço de envio;
+  - o `close()` usa `Promise.allSettled`, então um fechamento do stream que falha não pula o último envio;
+  - os avisos de eventos têm seu próprio `OncePerKey`, e nomes de evento dinâmicos não esgotam o limite dos avisos de avaliação da spec 001;
+  - `track()` e exposições depois do `close()` não entram na fila: contam como descartados, com um único aviso;
+  - um lote abandonado pelo `close()` não conta como `retried` nem registra "will retry";
+  - README: qualquer 2xx é aceito (não só 202) e, após um 401/403, os eventos que ainda esperam ficam em `queueSize` (não contam como descartados);
+  - `ServiceProcess.stop()` dos testes também resolve se o processo já saiu por sinal;
+  - o fixture de `LeverClientMetrics` em `apps/store/test/sdk-adapter.test.ts` ganhou `events: null` (o tipo passou a exigir o campo e o `typecheck` do `store` falhava).
+
+Bug da spec 001 encontrado e corrigido na T4: um objeto de usuário com getter que lança escapava do `safeParse` do zod em `isValidUser` e quebrava o `getVariant` (`126c824`). O `isValidUser` agora trata isso como usuário inválido.
+
+Resultados da verificação final:
+
+- `prettier --check` (arquivos versionados; os avisos restantes são só de `.superpowers/`, fora do git), `eslint .` na raiz, `turbo run lint typecheck` (26 tarefas) e `turbo run test` (16 tarefas): tudo passa. Testes: schemas 115, db 63, console 67, store 107, sdk 161 (22 arquivos), decision 66, service-kit 29, collector 54. Cobertura do SDK: 96,06% das linhas de instrução, 92,87% dos ramos. Nesta máquina o `pnpm` da raiz falha ao iniciar tarefas da raiz (`Exec format error`); o `lint:root` rodou com `npx eslint .` e o restante com `npx turbo run`.
+- Teste de contrato com o coletor real: passa (Docker e Testcontainers em execução).
+- Bench do `track()` (NFR-004), com o envio em regime contínuo (o bench cede o event loop a cada 256 chamadas): p99 de 0,047 ms sem propriedades e 0,054 ms com 3 propriedades (média 0,009 e 0,012 ms), abaixo da meta de 0,1 ms. Antes da Final B, com o envio síncrono dentro do `track()` e sem ceder o event loop: 0,021 ms e 0,031 ms. O aumento vem do `await` do próprio bench.
+
+O que fica de fora (menores adiados):
+
+- `flush()` sem limite de tempo próprio (só o `close()` é limitado).
+- Qualquer 2xx é aceito como sucesso (decisão registrada no README).
+- Bloqueio de cabeça de fila por um lote que sempre estoura o tempo da requisição.
+- Eventos de um lote abandonado no limite do `close()` são reportados só como não enviados.
+- Caminhos sem teste: tempo limite da requisição e `Retry-After` em formato de data.
+- Spans de OpenTelemetry no lado do SDK não estão no escopo.
+- A exportação das métricas do SDK para o Prometheus pertence à store-002.
