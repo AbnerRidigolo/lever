@@ -15,6 +15,7 @@ const METRICS: LeverClientMetrics = {
   configVersion: 4,
   configAgeMs: 2_500,
   connection: 'connected',
+  events: null,
 };
 
 /** A fake of the SDK surface the adapter uses: answers come from the test. */
