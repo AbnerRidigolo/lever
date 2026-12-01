@@ -149,7 +149,12 @@ export class EventSender {
       // survive the last bounded send, so this timer (and the retry sleep) stay ref'd.
       timeout = setTimeout(resolve, Math.max(0, timeoutMs));
     });
-    await Promise.race([this.flush(), expired]);
+    // A pending backoff sleep must not swallow the last attempt: wake it and forget the backoff,
+    // so the loop retries at once ("um último flush()" means an immediate attempt).
+    this.options.backoff.reset();
+    const flushing = this.flush();
+    this.wakeSleep?.();
+    await Promise.race([flushing, expired]);
     clearTimeout(timeout);
 
     // Counted before the abort: an aborted request puts its batch back in the queue.
@@ -182,7 +187,11 @@ export class EventSender {
       }
     } catch (error) {
       // attempt() and apply() do not throw; this keeps a bug from becoming an unhandled rejection.
-      this.options.logger.error({ error }, 'lever sdk event sender failed unexpectedly');
+      try {
+        this.options.logger.error({ error }, 'lever sdk event sender failed unexpectedly');
+      } catch {
+        // A throwing app logger must not become an unhandled rejection.
+      }
     } finally {
       // Same tick as the last queue check, so an enqueue cannot slip in between and be stranded.
       this.running = false;
@@ -222,8 +231,10 @@ export class EventSender {
         this.halted = true;
         return;
       case 'retry': {
-        counters.retried += batch.length;
         options.queue.unshift(batch);
+        // close() abandoned the request: the batch is reported as unsent, not as a retry.
+        if (this.abandoned) return;
+        counters.retried += batch.length;
         const delayMs = Math.max(options.backoff.next(), outcome.retryAfterMs);
         options.logger.warn(
           { reason: outcome.reason, status: outcome.status, events: batch.length, delayMs },
@@ -253,14 +264,15 @@ export class EventSender {
   private sleep(ms: number): Promise<void> {
     if (this.abandoned) return Promise.resolve();
     return new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        if (this.wakeSleep === done) this.wakeSleep = undefined;
+        resolve();
+      };
       const timer = setTimeout(done, ms);
       // Ref'd while close() runs (bounded by its timeout); unref'd otherwise.
       if (!this.closing) timer.unref();
       this.wakeSleep = done;
-      function done(): void {
-        clearTimeout(timer);
-        resolve();
-      }
     });
   }
 

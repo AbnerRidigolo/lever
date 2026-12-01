@@ -1,5 +1,7 @@
 import { collectorExposureEventSchema, trackEventSchema } from '@lever/schemas';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { StreamConnection } from '../src/connection.js';
 
 import { ExposureDedup } from '../src/exposure-dedup.js';
 import { SDK_VERSION } from '../src/version.js';
@@ -282,5 +284,70 @@ describe('hostile input never throws (focus 3)', () => {
     expect(variant).toBeNull();
     expect(JSON.stringify(logger.entries)).not.toContain(SECRET);
     expect(JSON.stringify(logger.entries)).not.toContain('hostile-user');
+  });
+});
+
+describe('final review hardening (events)', () => {
+  it('002/AC-1.7: track survives an error whose name and constructor access throw', async () => {
+    const { client } = await setup();
+    const hostile = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('hostile get');
+        },
+        getPrototypeOf() {
+          throw new Error('hostile prototype');
+        },
+      },
+    );
+    const properties = Object.defineProperty({}, 'boom', {
+      enumerable: true,
+      get() {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- the point of the test
+        throw hostile;
+      },
+    }) as never;
+    expect(() => {
+      client.track('hostile_case', brUser, properties);
+    }).not.toThrow();
+    expect(client.getMetrics().events).toMatchObject({ enqueued: 0, dropped: 1 });
+  });
+
+  it('close() still awaits the sender last send when the stream close rejects', async () => {
+    collector = await FakeCollector.start();
+    const { client } = createTestClient(decision.url, {
+      events: { url: collector.url, flushIntervalMs: 600_000 },
+    });
+    const spy = vi
+      .spyOn(StreamConnection.prototype, 'close')
+      .mockRejectedValue(new Error('close failed'));
+    try {
+      client.track('purchase', brUser);
+      await client.close();
+      expect(sentEvents()).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('dynamic invalid event names do not exhaust the evaluation warning cap', async () => {
+    const { client, logger } = await setup();
+    for (let i = 0; i < 1_100; i += 1) client.track(`Bad_${i}`, brUser);
+    client.getFlag('no-such-flag', brUser, false);
+    expect(logger.at('warn', 'unknown flag; serving the default value')).toHaveLength(1);
+  });
+
+  it('track and exposures after close() are dropped, with at most one warning', async () => {
+    collector = await FakeCollector.start();
+    const { client, logger } = createTestClient(decision.url, {
+      events: { url: collector.url, flushIntervalMs: 600_000 },
+    });
+    expect(await client.ready()).toBe('ready');
+    await client.close();
+    for (let i = 0; i < 5; i += 1) client.track('purchase', brUser);
+    client.getVariant('checkout-layout', brUser);
+    expect(client.getMetrics().events).toMatchObject({ enqueued: 0, dropped: 6, queueSize: 0 });
+    expect(logger.at('warn', 'event dropped: the client is closed')).toHaveLength(1);
   });
 });

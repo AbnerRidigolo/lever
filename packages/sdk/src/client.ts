@@ -97,9 +97,16 @@ function matchesFlagType(type: FlagType, value: FlagValue): boolean {
   }
 }
 
-/** Error class name only: messages can carry input values. */
+/**
+ * Error class name only: messages can carry input values. Guarded: a hostile thrown value can
+ * make `instanceof` or property reads throw.
+ */
 function errorName(error: unknown): string {
-  return error instanceof Error ? error.name : typeof error;
+  try {
+    return error instanceof Error ? error.constructor.name : typeof error;
+  } catch {
+    return 'unknown';
+  }
 }
 
 interface EventDelivery {
@@ -116,6 +123,8 @@ class Client implements LeverClient {
   private readonly exposures: ExposureHub;
   private readonly counters = new ClientCounters();
   private readonly warned = new OncePerKey();
+  /** Event warnings have their own cap, so dynamic event names cannot silence evaluation ones. */
+  private readonly eventWarned = new OncePerKey();
   private readonly readyWaiters = new Set<(result: ReadyResult) => void>();
   private readonly events: EventDelivery | null;
   private closed = false;
@@ -230,6 +239,10 @@ class Client implements LeverClient {
   track(name: string, user: UserContext, properties?: EventProperties): void {
     const events = this.events;
     if (events === null) return;
+    if (this.closed) {
+      this.dropAfterClose();
+      return;
+    }
     try {
       const reason = this.buildTrackEvent(name, user, properties);
       if (typeof reason === 'string') {
@@ -241,9 +254,9 @@ class Client implements LeverClient {
       // track() never throws into the app, whatever the input was. The error is logged by name
       // only: its message could echo input values.
       this.counters.eventsDropped += 1;
-      this.warnOnce(
+      this.warnEventOnce(
         'track-error',
-        { errorName: errorName(error) },
+        () => ({ errorName: errorName(error) }),
         'track failed unexpectedly; event dropped',
       );
     }
@@ -283,10 +296,16 @@ class Client implements LeverClient {
     this.closed = true;
     for (const finish of [...this.readyWaiters]) finish('closed');
     try {
-      await Promise.all([
+      // allSettled: a failing stream close must not skip waiting for the bounded last send.
+      const results = await Promise.allSettled([
         this.connection.close(),
         this.events?.sender.close(this.events.closeTimeoutMs),
       ]);
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          this.logger.error({ err: result.reason }, 'lever sdk close failed');
+        }
+      }
     } catch (error) {
       this.logger.error({ err: error }, 'lever sdk close failed');
     }
@@ -341,7 +360,7 @@ class Client implements LeverClient {
   private dropInvalidTrack(name: unknown, reason: string): void {
     this.counters.eventsDropped += 1;
     const label = typeof name === 'string' ? name.slice(0, 64) : typeof name;
-    if (this.warned.first(`track-invalid:${label}`)) {
+    if (this.eventWarned.first(`track-invalid:${label}`)) {
       this.logger.warn({ eventName: label, reason }, 'invalid track event dropped');
     }
   }
@@ -350,6 +369,10 @@ class Client implements LeverClient {
   private queueExposure(exposure: ExposureEvent): void {
     const events = this.events;
     if (events === null) return;
+    if (this.closed) {
+      this.dropAfterClose();
+      return;
+    }
     try {
       const key = JSON.stringify([exposure.userId, exposure.experimentKey, exposure.variantKey]);
       if (events.dedup.seen(key)) return;
@@ -360,15 +383,15 @@ class Client implements LeverClient {
       });
       if (!result.success) {
         this.counters.eventsDropped += 1;
-        this.warnOnce('exposure-invalid', {}, 'invalid exposure event dropped');
+        this.warnEventOnce('exposure-invalid', () => ({}), 'invalid exposure event dropped');
         return;
       }
       this.enqueueEvent(events, result.data, 'exposure');
     } catch (error) {
       this.counters.eventsDropped += 1;
-      this.warnOnce(
+      this.warnEventOnce(
         'exposure-queue',
-        { errorName: errorName(error) },
+        () => ({ errorName: errorName(error) }),
         'exposure could not be queued',
       );
     }
@@ -380,11 +403,30 @@ class Client implements LeverClient {
       return;
     }
     this.counters.eventsDropped += 1;
-    this.warnOnce(
+    this.warnEventOnce(
       `too-large:${onceKey}`,
-      { eventType: event.type },
+      () => ({ eventType: event.type }),
       'event too large for a batch; dropped',
     );
+  }
+
+  /** Events after close() are not queued: nothing would send them. Counted, one warning. */
+  private dropAfterClose(): void {
+    this.counters.eventsDropped += 1;
+    this.warnEventOnce('closed', () => ({}), 'event dropped: the client is closed');
+  }
+
+  /** Warns once per key on the event cap. Never throws, even if the fields or the logger do. */
+  private warnEventOnce(
+    onceKey: string,
+    fields: () => Record<string, unknown>,
+    message: string,
+  ): void {
+    try {
+      if (this.eventWarned.first(onceKey)) this.logger.warn(fields(), message);
+    } catch {
+      // Logging must never break the hot path.
+    }
   }
 
   private evaluateFlag(

@@ -235,6 +235,79 @@ describe('event sender, timing (fake timers)', () => {
     expect(aborted).toBe(true);
   });
 
+  it('002/AC-1.3: close() during a backoff sleep makes an immediate last attempt', async () => {
+    let healthy = false;
+    const stub = vi.fn<typeof fetch>((_input, init) => {
+      if (!healthy) return Promise.resolve(jsonResponse(503, {}));
+      const body = JSON.parse(bodyText(init)) as { events: unknown[] };
+      return Promise.resolve(accepted(body.events.length));
+    });
+    const { sender } = build({
+      fetch: stub,
+      backoff: { initialDelayMs: 8_000, maxDelayMs: 30_000 },
+    });
+    sender.enqueue(makeEvent(1));
+    void sender.flush();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(stub).toHaveBeenCalledTimes(1);
+
+    healthy = true;
+    const closing = sender.close(100);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(closing).resolves.toEqual({ unsent: 0 });
+    expect(stub).toHaveBeenCalledTimes(2);
+    expect(sender.counters.sent).toBe(1);
+  });
+
+  it('a batch abandoned by close() is not counted as retried nor logged as "will retry"', async () => {
+    const stub = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    );
+    const { sender, logger } = build({ fetch: stub });
+    sender.enqueue(makeEvent(1));
+    void sender.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    const closing = sender.close(50);
+    await vi.advanceTimersByTimeAsync(50);
+    await closing;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sender.counters.retried).toBe(0);
+    expect(logger.at('warn', 'event batch failed; will retry')).toHaveLength(0);
+  });
+
+  it('a throwing app logger cannot cause an unhandled rejection in the drain loop', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const stub = scriptedFetch([new TypeError('fetch failed')]);
+      const { sender, logger } = build({ fetch: stub });
+      const boom = (): never => {
+        throw new Error('logger bug');
+      };
+      logger.warn = boom;
+      logger.error = boom;
+      sender.enqueue(makeEvent(1));
+      void sender.flush();
+      await vi.advanceTimersByTimeAsync(100);
+      await sender.close(0);
+      await vi.advanceTimersByTimeAsync(0);
+      // Let Node deliver any pending rejection notice.
+      vi.useRealTimers();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   it('close() resolves with nothing unsent when the collector is healthy', async () => {
     const stub = scriptedFetch();
     const { sender, logger } = build({ fetch: stub });
