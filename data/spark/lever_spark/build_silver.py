@@ -63,13 +63,15 @@ def _replace(spark: SparkSession, df: DataFrame, name: str, partitioning: str) -
 
 
 def _ev(path: str, kind: str) -> Column:
-    return F.expr(f"variant_get(v, '$.event.{path}', '{kind}')")
+    # try_variant_get: Catalyst may evaluate the projection on rows the quarantine filter drops,
+    # so a type mismatch must give NULL, never fail the whole job (002/AC-3.2).
+    return F.expr(f"try_variant_get(v, '$.event.{path}', '{kind}')")
 
 
 def typed_events(valid: DataFrame) -> DataFrame:
     """Valid landing lines -> typed columns of ``silver.events``."""
     is_track = _ev("type", "string") == "track"
-    props = F.expr("variant_get(v, '$.event.properties', 'map<string,variant>')")
+    props = F.expr("try_variant_get(v, '$.event.properties', 'map<string,variant>')")
     numeric = F.map_from_entries(
         F.transform(
             F.filter(
@@ -77,7 +79,7 @@ def typed_events(valid: DataFrame) -> DataFrame:
                 lambda e: F.schema_of_variant(e["value"]).isin("BIGINT", "DOUBLE")
                 | F.schema_of_variant(e["value"]).startswith("DECIMAL"),
             ),
-            lambda e: F.struct(e["key"].alias("key"), F.variant_get(e["value"], "$", "double").alias("value")),
+            lambda e: F.struct(e["key"].alias("key"), F.try_variant_get(e["value"], "$", "double").alias("value")),
         )
     )
     return valid.select(
@@ -90,7 +92,7 @@ def typed_events(valid: DataFrame) -> DataFrame:
         F.when(is_track, F.coalesce(numeric, F.create_map().cast("map<string,double>"))).alias("numeric_properties"),
         F.when(~is_track, _ev("experimentKey", "string")).alias("experiment_key"),
         F.when(~is_track, _ev("variantKey", "string")).alias("variant_key"),
-        F.when(~is_track, _ev("configVersion", "double").cast("bigint")).alias("config_version"),
+        F.when(~is_track, _ev("configVersion", "double").try_cast("bigint")).alias("config_version"),
         _ev("sdk.name", "string").alias("sdk_name"),
         _ev("sdk.version", "string").alias("sdk_version"),
         "received_at",

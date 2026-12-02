@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 from pyspark.sql import SparkSession
 
-from lever_spark.build_silver import build_silver
+from lever_spark.build_silver import build_silver, typed_events
 from lever_spark.load_bronze import load_bronze
 from lever_spark.stores import LocalStore
+from lever_spark.validation import with_verdict
 
 ENV = "0b6f2c1e-1111-4a4a-8a8a-000000000001"
 KEY_ID = "0b6f2c1e-3333-4a4a-8a8a-000000000003"
@@ -250,3 +251,34 @@ def test_002_ac_3_4_orders_with_missing_fields_stop_the_job(
 
     assert "Maria" not in str(err.value) and "o-7" not in str(err.value)
     assert spark.table(f"{catalog}.silver.orders").count() == 0
+
+
+def test_002_ac_3_2_malformed_typed_fields_are_quarantined_and_never_raise(
+    spark: SparkSession, catalog: str, tmp_path: Path
+) -> None:
+    good = str(uuid.uuid4())
+    text_version = str(uuid.uuid4())
+    huge_version = str(uuid.uuid4())
+    events_file(
+        tmp_path,
+        [
+            line(track(good), "2026-11-27T12:00:00Z"),
+            line({**exposure(text_version), "configVersion": "three"}, "2026-11-27T12:00:01Z"),
+            line({**exposure(huge_version), "configVersion": 1e30}, "2026-11-27T12:00:02Z"),
+            line(track(str(uuid.uuid4()), eventId={"id": 1}, properties=[1, 2]), "2026-11-27T12:00:03Z"),
+        ],
+    )
+
+    counts = build(spark, catalog, tmp_path)  # the job does not fail
+
+    assert counts["events"] == 1 and counts["events_quarantine"] == 3
+    quarantined = {r.event_id for r in spark.table(f"{catalog}.silver.events_quarantine").collect()}
+    assert {text_version, huge_version} <= quarantined
+
+    # The typed projection itself must not raise on the invalid rows, whatever order Catalyst
+    # evaluates the filter and the projection in: run it on every bronze line, unfiltered.
+    checked = with_verdict(spark.table(f"{catalog}.bronze.events_raw"))
+    typed = {r.event_id: r for r in typed_events(checked).collect()}
+    assert typed[text_version].config_version is None
+    assert typed[huge_version].config_version is None
+    assert typed[good].event_type == "track"
