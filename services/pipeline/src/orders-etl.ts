@@ -5,7 +5,7 @@ import { gzip } from 'node:zlib';
 import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { storeOrders, type Database } from '@lever/db';
 import { cleanOrderSchema, etlOrderSchema, type CleanOrder } from '@lever/schemas';
-import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import pino, { type Logger } from 'pino';
 
 const gzipAsync = promisify(gzip);
@@ -47,29 +47,34 @@ export async function handleOrdersBatch(
   const { db, s3, bucket, limit } = options;
   const logger = options.logger ?? defaultLogger;
 
-  // Orders already read are excluded from later reads of this run (valid ones are still pending
-  // until the final UPDATE; rejected ones stay pending for good). Without this, `limit` invalid
-  // orders at the head of the queue would starve every valid one behind them.
+  // Keyset pagination on (placed_at, id): the cursor moves past every order read in this run
+  // (valid ones are still pending until the final UPDATE; rejected ones stay pending for good), so
+  // `limit` invalid orders at the head of the queue cannot starve the valid ones behind them, and
+  // the query keeps a fixed parameter count. The cursor keeps placed_at as Postgres text to
+  // preserve microseconds, which a JS Date would truncate.
   const clean: CleanOrder[] = [];
-  const seen: string[] = [];
+  let cursor: { placedAt: string; id: string } | null = null;
   let read = 0;
   while (clean.length < limit) {
     const rows = await db
-      .select()
+      .select({ row: storeOrders, placedAtText: sql<string>`${storeOrders.placedAt}::text` })
       .from(storeOrders)
       .where(
         and(
           eq(storeOrders.status, 'pending_etl'),
-          seen.length === 0 ? undefined : notInArray(storeOrders.id, seen),
+          cursor === null
+            ? undefined
+            : sql`(${storeOrders.placedAt}, ${storeOrders.id}) > (${cursor.placedAt}::timestamptz, ${cursor.id}::uuid)`,
         ),
       )
       .orderBy(asc(storeOrders.placedAt), asc(storeOrders.id))
       .limit(limit - clean.length);
-    if (rows.length === 0) break;
+    const last = rows.at(-1);
+    if (last === undefined) break;
     read += rows.length;
-    seen.push(...rows.map((row) => row.id));
+    cursor = { placedAt: last.placedAtText, id: last.row.id };
 
-    for (const row of rows) {
+    for (const { row } of rows) {
       const address: unknown = row.address;
       const parsed = etlOrderSchema.safeParse({
         orderId: row.orderId,
@@ -86,7 +91,15 @@ export async function handleOrdersBatch(
         continue;
       }
       const { customer, ...core } = parsed.data;
-      clean.push(cleanOrderSchema.parse({ ...core, state: customer.address.state }));
+      const cleaned = cleanOrderSchema.safeParse({ ...core, state: customer.address.state });
+      if (!cleaned.success) {
+        const reasons = cleaned.error.issues.map(
+          (issue) => `${issue.path.join('.')}:${issue.code}`,
+        );
+        logger.warn({ orderId: row.orderId, reasons }, 'order failed validation, left pending_etl');
+        continue;
+      }
+      clean.push(cleaned.data);
     }
   }
 

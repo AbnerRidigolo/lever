@@ -1,11 +1,11 @@
 import { gunzipSync } from 'node:zlib';
 
-import { PutObjectCommand } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { createDb, storeOrders, type DbConnection, type Database } from '@lever/db';
 import { cleanOrderSchema } from '@lever/schemas';
 import { eq } from 'drizzle-orm';
 import pino from 'pino';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { handleOrdersBatch } from '../src/orders-etl.js';
 import { readObjects, startSeaweedfs, type TestSeaweedfs } from './seaweedfs.js';
@@ -28,7 +28,24 @@ afterAll(async () => {
   await connection.close();
 });
 
-async function insertOrder(orderId: string, state: string | null = 'SP'): Promise<void> {
+beforeEach(async () => {
+  await connection.db.delete(storeOrders);
+  const objects = await readObjects(lake.client, lake.bucket);
+  if (objects.length > 0) {
+    await lake.client.send(
+      new DeleteObjectsCommand({
+        Bucket: lake.bucket,
+        Delete: { Objects: objects.map((o) => ({ Key: o.key })) },
+      }),
+    );
+  }
+});
+
+async function insertOrder(
+  orderId: string,
+  state: string | null = 'SP',
+  placedAt = new Date('2026-12-01T12:00:00Z'),
+): Promise<void> {
   await connection.db.insert(storeOrders).values({
     orderId,
     userId: 'user-1',
@@ -36,7 +53,7 @@ async function insertOrder(orderId: string, state: string | null = 'SP'): Promis
     totalCents: 3000,
     customerName: NAME,
     address: { street: STREET, city: 'Sao Paulo', ...(state === null ? {} : { state }) },
-    placedAt: new Date('2026-12-01T12:00:00Z'),
+    placedAt,
   });
 }
 
@@ -103,6 +120,8 @@ describe('handleOrdersBatch', () => {
   });
 
   it('002/AC-3.4: an order already loaded is not loaded again', async () => {
+    await insertOrder('ord-once-1');
+    expect((await run()).loaded).toBe(1);
     const before = await readObjects(lake.client, lake.bucket, PREFIX);
     const result = await run();
     expect(result).toEqual({ loaded: 0, key: null });
@@ -170,13 +189,31 @@ describe('handleOrdersBatch', () => {
     expect(await statusOf('ord-bad-1')).toBe('pending_etl');
   });
 
-  it('respects the limit and does not write a file when nothing is valid', async () => {
-    await insertOrder('ord-lim-1');
-    await insertOrder('ord-lim-2');
+  it('respects the limit and drains the backlog over successive runs', async () => {
+    await insertOrder('ord-lim-1', 'SP', new Date('2026-12-01T10:00:00Z'));
+    await insertOrder('ord-lim-2', 'SP', new Date('2026-12-01T11:00:00Z'));
     expect((await run({ limit: 1 })).loaded).toBe(1);
+    expect(await statusOf('ord-lim-1')).toBe('loaded');
+    expect(await statusOf('ord-lim-2')).toBe('pending_etl');
     expect((await run({ limit: 5 })).loaded).toBe(1);
-    await lake.client.send(
-      new PutObjectCommand({ Bucket: lake.bucket, Key: 'other/note.txt', Body: 'x' }),
-    );
+    expect(await statusOf('ord-lim-2')).toBe('loaded');
+  });
+
+  it('invalid orders ahead in the queue do not starve valid ones (limit 1)', async () => {
+    await insertOrder('ord-early-bad', null, new Date('2026-12-01T08:00:00Z'));
+    await insertOrder('ord-late-good', 'RJ', new Date('2026-12-01T09:00:00Z'));
+
+    const result = await run({ limit: 1, logger: pino({ level: 'silent' }) });
+    expect(result.loaded).toBe(1);
+    expect(await statusOf('ord-late-good')).toBe('loaded');
+    expect(await statusOf('ord-early-bad')).toBe('pending_etl');
+  });
+
+  it('when nothing is valid, no object is written', async () => {
+    await insertOrder('ord-only-bad', null);
+    const result = await run({ logger: pino({ level: 'silent' }) });
+    expect(result).toEqual({ loaded: 0, key: null });
+    expect(await readObjects(lake.client, lake.bucket)).toHaveLength(0);
+    expect(await statusOf('ord-only-bad')).toBe('pending_etl');
   });
 });
