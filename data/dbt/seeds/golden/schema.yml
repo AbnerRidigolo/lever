@@ -1,0 +1,93 @@
+# Golden test inputs and expected results (002/FR-008). Loaded only with --vars golden.
+version: 2
+
+seeds:
+- name: golden_events
+  config:
+    column_types:
+      event_id: varchar
+      name: varchar
+      event_ts: varchar
+      numeric_properties: varchar
+      received_at: varchar
+      environment_id: varchar
+- name: golden_expected_variant_stats
+  config:
+    column_types:
+      experiment_key: varchar
+      variant_key: varchar
+      metric_key: varchar
+      weight_bps: integer
+      n: bigint
+      sum_y: double
+      sum_y2: double
+      sum_x: double
+      sum_x2: double
+      sum_xy: double
+      sum_num: double
+      sum_num2: double
+      sum_den: double
+      sum_den2: double
+      sum_num_den: double
+      excluded: bigint
+- name: golden_expected_watermarks
+  config:
+    column_types:
+      environment_id: varchar
+      data_through: varchar
+- name: golden_experiment_environments
+  config:
+    column_types:
+      experiment_id: varchar
+      environment_id: varchar
+- name: golden_experiment_metrics
+  config:
+    column_types:
+      experiment_id: varchar
+      metric_id: varchar
+- name: golden_experiment_variants
+  config:
+    column_types:
+      experiment_id: varchar
+      weight_bps: integer
+      is_control: boolean
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - experiment_id
+        - key
+- name: golden_experiment_variants_broken
+  config:
+    column_types:
+      experiment_id: varchar
+      weight_bps: integer
+      is_control: boolean
+    enabled: '{{ var(''golden'', false) and var(''ac_3_6_broken_seed'', false) }}'
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - experiment_id
+        - key
+  description: 'Duplicate (experiment_id, key) on purpose: its test must stop dbt build (002/AC-3.6).'
+- name: golden_experiments
+  config:
+    column_types:
+      id: varchar
+      project_id: varchar
+      started_at: varchar
+      ended_at: varchar
+- name: golden_exposures
+  config:
+    column_types:
+      event_id: varchar
+      environment_id: varchar
+      exposed_at: varchar
+- name: golden_metrics
+  config:
+    column_types:
+      id: varchar
+      project_id: varchar
+      value_property: varchar
+      denominator_event_name: varchar

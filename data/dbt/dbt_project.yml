@@ -7,3 +7,26 @@ model-paths: ['models']
 test-paths: ['tests']
 seed-paths: ['seeds']
 macro-paths: ['macros']
+
+vars:
+  # Same value as CUPED_PRE_PERIOD_DAYS in @lever/schemas (002/AC-8.1, section 8.3).
+  cuped_pre_period_days: 14
+  # true: build from the golden seeds (seeds/golden) instead of the real sources.
+  golden: false
+  # true (with golden): read a seed with a duplicate key on purpose (002/AC-3.6).
+  ac_3_6_broken_seed: false
+
+models:
+  lever_gold:
+    staging:
+      +materialized: ephemeral
+    gold:
+      # Rebuilt whole on every run (D6) with CREATE OR REPLACE TABLE, so a rerun or a
+      # rebuild from scratch gives the same rows (002/AC-3.5).
+      +materialized: table
+      +on_table_exists: replace
+
+seeds:
+  lever_gold:
+    golden:
+      +enabled: "{{ var('golden', false) }}"

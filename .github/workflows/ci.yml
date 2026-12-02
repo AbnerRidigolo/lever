@@ -166,6 +166,11 @@ jobs:
       - name: Spark job tests
         run: docker compose --profile lakehouse run --rm --no-deps spark run-spark-tests
 
+      # dbt gold: golden test (aggregates vs hand-computed values), rebuild idempotence and a
+      # broken seed that must stop dbt build (002/FR-008, AC-3.5, AC-3.6, AC-3.7).
+      - name: Gold (dbt) tests
+        run: bash data/dbt/scripts/test-gold.sh
+
       - name: Pipeline logs
         if: failure()
         run: |

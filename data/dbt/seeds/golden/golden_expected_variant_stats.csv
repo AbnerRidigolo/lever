@@ -1,0 +1,7 @@
+experiment_key,variant_key,metric_key,weight_bps,n,sum_y,sum_y2,sum_x,sum_x2,sum_xy,sum_num,sum_num2,sum_den,sum_den2,sum_num_den,excluded
+checkout_test,control,purchase_conversion,5000,5,2,2,2,2,1,,,,,,1
+checkout_test,control,revenue,5000,5,45,1125,12,74,150,,,,,,1
+checkout_test,control,clicks_per_view,5000,5,,,,,,3,5,7,21,10,1
+checkout_test,treatment,purchase_conversion,5000,4,4,4,2,2,2,,,,,,1
+checkout_test,treatment,revenue,5000,4,66,1988,5,13,70,,,,,,1
+checkout_test,treatment,clicks_per_view,5000,4,,,,,,7,25,8,18,17,1
