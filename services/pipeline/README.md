@@ -43,7 +43,7 @@ Lidas do `.env` da raiz, validadas com Zod (`src/env.ts`). Todas têm padrão, e
 | ---------------------------- | ------------------------ | ------------------------------------------------------------ |
 | `DATABASE_URL`               | — (obrigatória)          | Postgres de onde saem o `audit_log` e os pedidos             |
 | `LOG_LEVEL`                  | `info`                   | Nível do log                                                 |
-| `LAKE_S3_ENDPOINT`           | `http://localhost:8333`  | S3 do lakehouse (SeaweedFS local)                            |
+| `LAKE_S3_ENDPOINT`           | `http://127.0.0.1:8333`  | S3 do lakehouse (SeaweedFS local)                            |
 | `LAKE_S3_ACCESS_KEY`         | `lever-local-access-key` | Credencial do S3                                             |
 | `LAKE_S3_SECRET_KEY`         | `lever-local-secret-key` | Credencial do S3                                             |
 | `LAKE_S3_REGION`             | `us-east-1`              | Região do S3                                                 |

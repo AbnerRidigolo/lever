@@ -86,8 +86,13 @@ case "${metrics}" in
   '' | *[!0-9]*) fail "count(*) on postgres.public.metrics returned '${metrics}'" ;;
 esac
 [ "${metrics}" -gt 0 ] || fail 'postgres.public.metrics is empty after the seed'
-if trino_sql "DELETE FROM postgres.public.metrics WHERE false" >/dev/null 2>&1; then
+if denied="$(trino_sql "DELETE FROM postgres.public.metrics WHERE false" 2>&1)"; then
   fail 'the postgres catalog accepted a write, it must be read-only'
 fi
+# Any other failure (Trino down, a typo) must not pass as "read-only".
+case "${denied}" in
+  *'Access Denied'*) echo 'postgres catalog is read-only (Access Denied)' ;;
+  *) fail "the write failed for another reason than Access Denied: ${denied}" ;;
+esac
 
 echo "Pipeline smoke test passed"

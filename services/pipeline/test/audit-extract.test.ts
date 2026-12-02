@@ -189,6 +189,11 @@ describe('safety lag', () => {
     expect(later.rows).toBe(1);
   });
 
+  it('rejects a negative or NaN lag instead of disabling the late-commit protection', async () => {
+    await expect(extract(new Date(), 1000, -1)).rejects.toThrow(RangeError);
+    await expect(extract(new Date(), 1000, Number.NaN)).rejects.toThrow(RangeError);
+  });
+
   it('applies a 60 s default lag when lagMs is omitted', async () => {
     const createdAt = new Date(Date.now() + 30 * 3_600_000);
     await insertAudit('00000000-0000-4000-8000-000000000402', createdAt);

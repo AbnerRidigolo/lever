@@ -10,7 +10,7 @@ describe('loadPipelineEnv', () => {
     expect(loadPipelineEnv({ DATABASE_URL })).toEqual({
       DATABASE_URL,
       LOG_LEVEL: 'info',
-      LAKE_S3_ENDPOINT: 'http://localhost:8333',
+      LAKE_S3_ENDPOINT: 'http://127.0.0.1:8333',
       LAKE_S3_ACCESS_KEY: 'lever-local-access-key',
       LAKE_S3_SECRET_KEY: 'lever-local-secret-key',
       LAKE_S3_REGION: 'us-east-1',

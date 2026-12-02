@@ -11,7 +11,9 @@
 #   4. Checks through Trino that the bronze holds this run's lines once, the silver deduplicated
 #      and quarantined them, the order reached silver.orders, and the gold has the expected rows.
 #   5. Checks that the second run left every silver and gold table identical (002/AC-3.5).
-#   6. Checks that no object of the bucket holds the customer's name or street (002/AC-3.4).
+#   6. Checks that no lake table (read decoded through Trino, with a positive control on the
+#      source table) and no raw object of the bucket (with a planted control object) holds the
+#      customer's name or street (002/AC-3.4).
 #
 # The stack may hold other synthetic rows: assertions only look at rows carrying the run id, and
 # the script deletes nothing. It never removes volumes.
@@ -118,7 +120,7 @@ expect '002/AC-3.2: the repeated event is in the silver once' '10' \
 
 expect 'the invalid event is quarantined with its reason' '1' \
   "$(trino_tsv "SELECT count(*) FROM lake.silver.events_quarantine
-    WHERE source_file LIKE '%/e2e-${RUN_ID}/%' AND reason LIKE '%name%'")"
+    WHERE source_file LIKE '%/e2e-${RUN_ID}/%' AND reason = 'name: must be snake_case'")"
 
 expect 'the clean order is in silver.orders, reduced to the state' \
   "$(printf 'e2e-%s-o1\te2e-%s-u1\t1500\tSP' "${RUN_ID}" "${RUN_ID}")" \
@@ -154,8 +156,30 @@ stats_rows="$(trino_tsv "SELECT count(*) FROM lake.gold.experiment_variant_stats
   WHERE experiment_id = '${EXPERIMENT}' AND environment_id = '${DEV_ENV}'")"
 expect 'gold variant stats: one row per variant and metric' '8' "${stats_rows}"
 
-echo "Scanning the bucket for the customer's name and street"
-node services/pipeline/scripts/e2e-lake.ts scan "E2E Cliente ${RUN_ID}" "Rua Ficticia ${RUN_ID}"
+NAME="E2E Cliente ${RUN_ID}"
+STREET="Rua Ficticia ${RUN_ID}"
+
+echo "Scanning every lake table, decoded through Trino, for the customer's name and street"
+# Positive control: the same dump of the source table must show both, or the check is blind.
+source_dump="$(trino_tsv "SELECT * FROM postgres.public.store_orders WHERE order_id = 'e2e-${RUN_ID}-o1'")"
+case "${source_dump}" in
+  *"${NAME}"*"${STREET}"* | *"${STREET}"*"${NAME}"*) echo 'ok: control: the Trino dump shows the name and street in store_orders' ;;
+  *) fail 'control: the Trino dump of store_orders does not show the name and street' ;;
+esac
+lake_tables=0
+for schema in $(trino_tsv "SELECT schema_name FROM lake.information_schema.schemata WHERE schema_name <> 'information_schema'"); do
+  for t in $(trino_tsv "SELECT table_name FROM lake.information_schema.tables WHERE table_schema = '${schema}'"); do
+    lake_tables=$((lake_tables + 1))
+    if trino_tsv "SELECT * FROM lake.${schema}.${t}" | grep -qF -e "${NAME}" -e "${STREET}"; then
+      fail "002/AC-3.4: lake.${schema}.${t} holds the customer's name or street"
+    fi
+  done
+done
+[ "${lake_tables}" -ge 9 ] || fail "only ${lake_tables} lake table(s) scanned, expected at least 9"
+echo "ok: 002/AC-3.4: none of the ${lake_tables} lake tables holds the customer's name or street"
+
+echo "Scanning the bucket's raw objects (landing files, metadata) for the customer's name and street"
+node services/pipeline/scripts/e2e-lake.ts scan "E2E Control ${RUN_ID}" "${NAME}" "${STREET}"
 echo "ok: 002/AC-3.4: no object of the bucket holds the customer's name or street"
 
 echo "Pipeline e2e passed (run ${RUN_ID})"

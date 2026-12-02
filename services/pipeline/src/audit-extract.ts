@@ -105,7 +105,12 @@ export async function extractAuditLog(
 ): Promise<ExtractAuditLogResult> {
   const { db, s3, bucket, batchSize } = options;
   const logger = options.logger ?? defaultLogger;
-  const cutoff = new Date(options.now().getTime() - (options.lagMs ?? DEFAULT_LAG_MS));
+  const lagMs = options.lagMs ?? DEFAULT_LAG_MS;
+  // A negative or NaN lag would silently disable the late-commit protection (ADR-0010).
+  if (!Number.isInteger(lagMs) || lagMs < 0) {
+    throw new RangeError(`lagMs must be a non-negative integer, got ${String(lagMs)}`);
+  }
+  const cutoff = new Date(options.now().getTime() - lagMs);
   const mark = await readWatermark(s3, bucket);
 
   const createdAtText = isoMicros(auditLog.createdAt);

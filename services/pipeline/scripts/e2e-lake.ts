@@ -6,9 +6,10 @@
  *     Inserts one pending order into `store_orders` (with a fictitious customer name and street)
  *     and writes two collector files under `bronze/events_raw/e2e-<runId>/`: file B repeats one
  *     event of file A (deduplication) and holds one invalid event (quarantine).
- *   node services/pipeline/scripts/e2e-lake.ts scan <needle>...
- *     Reads every object of the bucket (gunzipping .gz files) and exits 1 if any holds a needle
- *     (002/AC-3.4).
+ *   node services/pipeline/scripts/e2e-lake.ts scan <control> <needle>...
+ *     Plants a control object holding <control>, reads every object of the bucket (gunzipping
+ *     .gz files) and exits 1 if the control is not found, if nothing else was read, or if any
+ *     object holds a needle (002/AC-3.4).
  *
  * Needs DATABASE_URL for `seed`; the LAKE_* variables default to the local stack.
  */
@@ -16,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
@@ -147,28 +149,51 @@ async function seed(runId: string): Promise<void> {
   );
 }
 
-async function scan(needles: string[]): Promise<void> {
+/**
+ * Byte scan of every object of the bucket. A control object holding `control` is planted first
+ * and must be found, so a scan that reads nothing (or cannot decode what it reads) fails instead
+ * of passing. Parquet pages are compressed, so this scan alone does not prove the lake tables are
+ * clean; pipeline-e2e.sh also reads every lake table decoded through Trino.
+ */
+async function scan(control: string, needles: string[]): Promise<void> {
+  const controlKey = `e2e-control/${randomUUID()}.ndjson.gz`;
+  await put(controlKey, [JSON.stringify({ control })]);
   let objects = 0;
+  let controlFound = false;
   const hits: string[] = [];
-  let token: string | undefined;
-  do {
-    const page = await s3.send(
-      new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }),
-    );
-    for (const item of page.Contents ?? []) {
-      if (item.Key === undefined) continue;
-      const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: item.Key }));
-      if (object.Body === undefined) continue;
-      let bytes = Buffer.from(await object.Body.transformToByteArray());
-      if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
-      const text = bytes.toString('latin1');
-      objects += 1;
-      for (const needle of needles) if (text.includes(needle)) hits.push(`${item.Key}: ${needle}`);
-    }
-    token = page.NextContinuationToken;
-  } while (token !== undefined);
+  try {
+    let token: string | undefined;
+    do {
+      const page = await s3.send(
+        new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }),
+      );
+      for (const item of page.Contents ?? []) {
+        if (item.Key === undefined) continue;
+        const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: item.Key }));
+        if (object.Body === undefined) continue;
+        let bytes = Buffer.from(await object.Body.transformToByteArray());
+        if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
+        const text = bytes.toString('latin1');
+        objects += 1;
+        if (item.Key === controlKey && text.includes(control)) controlFound = true;
+        for (const needle of needles)
+          if (text.includes(needle)) hits.push(`${item.Key}: ${needle}`);
+      }
+      token = page.NextContinuationToken;
+    } while (token !== undefined);
+  } finally {
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: controlKey }));
+  }
 
-  console.log(`E2E_SCANNED objects=${objects} hits=${hits.length}`);
+  console.log(`E2E_SCANNED objects=${objects} control=${controlFound} hits=${hits.length}`);
+  if (objects <= 1) {
+    console.error('the scan read no object besides the control: nothing was tested');
+    process.exitCode = 1;
+  }
+  if (!controlFound) {
+    console.error('the planted control was not found: the scan cannot see the data');
+    process.exitCode = 1;
+  }
   if (hits.length > 0) {
     for (const hit of hits) console.error(`personal data found in ${hit}`);
     process.exitCode = 1;
@@ -177,9 +202,11 @@ async function scan(needles: string[]): Promise<void> {
 
 const [command, ...args] = process.argv.slice(2);
 if (command === 'seed' && args[0] !== undefined) await seed(args[0]);
-else if (command === 'scan' && args.length > 0) await scan(args);
-else {
-  console.error('usage: e2e-lake.ts seed <runId> | scan <needle>...');
+else if (command === 'scan' && args.length > 1) {
+  const [control, ...needles] = args as [string, ...string[]];
+  await scan(control, needles);
+} else {
+  console.error('usage: e2e-lake.ts seed <runId> | scan <control> <needle>...');
   process.exitCode = 2;
 }
 s3.destroy();
