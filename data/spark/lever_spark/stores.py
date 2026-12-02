@@ -10,7 +10,8 @@ import shutil
 from pathlib import Path
 from typing import Protocol
 
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
 
 LANDING_SUFFIX = ".ndjson.gz"
 
@@ -96,3 +97,27 @@ def s3_store_from_env(spark: SparkSession) -> S3Store:
         },
     )
 
+
+
+def read_landing_lines(spark: SparkSession, store: LandingStore, prefix: str, workdir: Path) -> DataFrame | None:
+    """Non-blank lines of every landing file under ``prefix`` as (value, source_file); None if no file.
+
+    Files are copied to ``workdir`` under plain names (keys hold '=' and ':', which Spark paths
+    would mangle) and mapped back to their key by file name.
+    """
+    keys = store.list_keys(prefix)
+    if not keys:
+        return None
+    local: dict[str, str] = {}
+    for i, key in enumerate(keys):
+        name = f"landing-{i:08d}{LANDING_SUFFIX}"
+        store.copy_to(key, workdir / name)
+        local[name] = key
+    mapping = spark.createDataFrame(list(local.items()), "local_name STRING, source_file STRING")
+    return (
+        spark.read.text([str(workdir / name) for name in local])
+        .withColumn("local_name", F.regexp_extract(F.input_file_name(), r"([^/]+)$", 1))
+        .where(F.length(F.trim("value")) > 0)
+        .join(F.broadcast(mapping), "local_name")
+        .select("value", "source_file")
+    )

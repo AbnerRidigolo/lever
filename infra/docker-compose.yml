@@ -219,6 +219,8 @@ services:
       ICEBERG_REST_URI: http://iceberg-rest:8181
     volumes:
       - ../data/spark:/opt/lever/spark:ro
+      # Zod <-> Spark validation cases, read by the job tests (D5).
+      - ../data/contracts:/opt/lever/contracts:ro
 
   dbt:
     profiles: [lakehouse]

@@ -31,11 +31,13 @@ def spark(tmp_path_factory: pytest.TempPathFactory) -> SparkSession:
 
 @pytest.fixture()
 def catalog(spark: SparkSession) -> str:
-    """A clean `bronze` namespace for each test."""
-    for (name,) in [(r.tableName,) for r in spark.sql("SHOW TABLES IN test.bronze").collect()] if _has_ns(spark) else []:
-        spark.sql(f"DROP TABLE test.bronze.{name} PURGE")
+    """Clean `bronze` and `silver` namespaces for each test."""
+    for ns in ("bronze", "silver"):
+        if _has_ns(spark, ns):
+            for (name,) in [(r.tableName,) for r in spark.sql(f"SHOW TABLES IN test.{ns}").collect()]:
+                spark.sql(f"DROP TABLE test.{ns}.{name} PURGE")
     return "test"
 
 
-def _has_ns(spark: SparkSession) -> bool:
-    return any(r[0] == "bronze" for r in spark.sql("SHOW NAMESPACES IN test").collect())
+def _has_ns(spark: SparkSession, ns: str) -> bool:
+    return any(r[0] == ns for r in spark.sql("SHOW NAMESPACES IN test").collect())
