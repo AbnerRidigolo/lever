@@ -236,8 +236,8 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ### T9 — Verificação final (sem commit, salvo correções)
 
-- [ ] Rodar `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`, os pytest do Spark e `bash infra/lakehouse/pipeline-e2e.sh`. Esperado: tudo passa.
-- [ ] Preencher a seção 5 deste plano.
+- [x] Rodar `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`, os pytest do Spark e `bash infra/lakehouse/pipeline-e2e.sh`. Esperado: tudo passa.
+- [x] Preencher a seção 5 deste plano.
 
 ## 4. Cobertura da spec nesta etapa
 
@@ -256,4 +256,43 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 5. Execução
 
-A preencher na T9.
+Verificação final em 02/12/2026, no commit `1b742b7` (branch `claude/brave-pasteur-hva3py`), numa máquina local com Docker. O `pnpm` da raiz não funciona nesse ambiente, então os mesmos alvos rodaram pelo `npx turbo`.
+
+### Resultado de cada verificação
+
+| Verificação                                                                  | Resultado                                                                                                             |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npx turbo run lint typecheck test` (monorepo inteiro)                       | Passou: 38 de 38 tarefas                                                                                              |
+| `npx prettier --check .` (fora a pasta `.superpowers`, ignorada no git)      | Passou                                                                                                                |
+| pytest do Spark (imagem `lever-spark:local`, pytest montado no `PYTHONPATH`) | Passou: 18 testes                                                                                                     |
+| `bash infra/lakehouse/pipeline-smoke.sh`                                     | Passou, incluindo a escrita recusada com `Access Denied` no catálogo `postgres`                                       |
+| `bash data/dbt/scripts/test-gold.sh`                                         | Passou: `dbt build` com 58 PASS, rebuild idêntico e seed quebrada que para o build                                    |
+| `bash infra/lakehouse/pipeline-e2e.sh`                                       | Passou: 13 tabelas do lake lidas pelo Trino e 425 objetos do bucket, com os dois controles positivos achados          |
+| Build das imagens `lever-spark` e `lever-dbt` com o `Dockerfile` atual       | Verificado no CI: localmente o `pip install` falha no proxy do ambiente, e os testes usaram as imagens já construídas |
+| Job `pipeline` da CI no HEAD                                                 | Verificado no CI                                                                                                      |
+
+### Cobertura da spec
+
+Cobertos nesta etapa:
+
+- **002/FR-004, 002/AC-3.3:** extração incremental do `audit_log` com marca d'água e atraso de segurança (`services/pipeline/test/audit-extract.test.ts`; ADR-010).
+- **002/FR-005, 002/AC-3.4:** ETL de pedidos sem nome nem endereço (só o estado), dedup por `orderId` na silver e falha fechada no `build_silver`; no e2e, nenhuma tabela do lake nem objeto do bucket contém o nome ou a rua do pedido de teste (ADR-009).
+- **002/FR-006, 002/AC-3.1:** bronze, silver e gold em Iceberg; a bronze só recebe anexos e nunca é alterada.
+- **002/FR-003, 002/AC-3.2, 002/AC-2.5:** silver tipada, dedup global por `event_id` e quarentena com o motivo; um evento com campo de tipo errado vai para a quarentena sem derrubar o job (ADR-007).
+- **002/AC-3.5:** a segunda execução deixa a silver e a gold idênticas (pytest, `test-gold.sh` e e2e).
+- **002/AC-3.6:** os testes dbt da gold param o pipeline quando falham.
+- **002/FR-008, 002/AC-6.5, 002/AC-6.6 e 002/AC-8.4 (dados):** a gold entrega as estatísticas suficientes, os eventos a partir da primeira exposição, a exclusão de quem viu duas variantes e a covariável zero para quem não tem histórico.
+- **002/AC-3.7 (parte da gold):** a gold grava `data_through`.
+- **002/FR-012 (até a gold):** `pnpm pipeline:run` roda extração, ETL, bronze, silver e gold com os testes dbt.
+
+Fora desta etapa:
+
+- **002/AC-3.7 (exibição no console):** é de outra worktree.
+- **002/FR-012 (passo de análise) e 002/FR-009:** o passo `analysis` é um stub até existir `services/analysis`; a estatística é do autor (ADR-008 reservada para essa worktree).
+- **002/NFR-003:** a medição de desempenho fica no plano `quality-002`.
+
+### Dúvidas para o autor
+
+- Definição de `data_through`: relógio de `received_at` ou de `event_ts`, e qual margem para eventos atrasados.
+- Exposições recebidas enquanto o ambiente está pausado devem contar?
+- A quarentena hoje existe só para eventos; pedidos e mudanças de configuração inválidos param o `build_silver`. Prefere uma quarentena também para eles?
