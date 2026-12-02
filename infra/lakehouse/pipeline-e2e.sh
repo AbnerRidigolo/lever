@@ -170,9 +170,12 @@ lake_tables=0
 for schema in $(trino_tsv "SELECT schema_name FROM lake.information_schema.schemata WHERE schema_name <> 'information_schema'"); do
   for t in $(trino_tsv "SELECT table_name FROM lake.information_schema.tables WHERE table_schema = '${schema}'"); do
     lake_tables=$((lake_tables + 1))
-    if trino_tsv "SELECT * FROM lake.${schema}.${t}" | grep -qF -e "${NAME}" -e "${STREET}"; then
-      fail "002/AC-3.4: lake.${schema}.${t} holds the customer's name or street"
-    fi
+    # Capture first so a failed query fails the check instead of passing it.
+    table_dump="$(trino_tsv "SELECT * FROM lake.${schema}.${t}")" ||
+      fail "002/AC-3.4: could not read lake.${schema}.${t}"
+    case "${table_dump}" in
+      *"${NAME}"* | *"${STREET}"*) fail "002/AC-3.4: lake.${schema}.${t} holds the customer's name or street" ;;
+    esac
   done
 done
 [ "${lake_tables}" -ge 9 ] || fail "only ${lake_tables} lake table(s) scanned, expected at least 9"
