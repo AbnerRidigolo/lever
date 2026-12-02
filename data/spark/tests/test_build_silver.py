@@ -227,3 +227,26 @@ def test_002_ac_3_5_building_twice_gives_identical_tables(spark: SparkSession, c
     build_silver(spark, catalog, LocalStore(tmp_path))
     assert {name: rows(spark, catalog, name) for name in SILVER_TABLES} == first
     assert all(first[name] for name in SILVER_TABLES)
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"placedAt": "not-a-date"},
+        {"items": [{"productId": "p-1", "quantity": 1}]},
+        {"items": [{"productId": None, "quantity": 1, "unitPriceCents": 10}]},
+        {"items": [None]},
+        {"items": []},
+    ],
+)
+def test_002_ac_3_4_orders_with_missing_fields_stop_the_job(
+    spark: SparkSession, catalog: str, tmp_path: Path, patch: dict[str, object]
+) -> None:
+    raw = {**json.loads(order("o-7")), **patch, "userId": "Maria Teste"}
+    write(tmp_path, "silver-landing/orders/2026-11-27T12:00:00.000Z-bad.ndjson.gz", [json.dumps(raw)])
+
+    with pytest.raises(ValueError, match="outside cleanOrderSchema") as err:
+        build(spark, catalog, tmp_path)
+
+    assert "Maria" not in str(err.value) and "o-7" not in str(err.value)
+    assert spark.table(f"{catalog}.silver.orders").count() == 0

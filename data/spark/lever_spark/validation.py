@@ -59,7 +59,7 @@ def _type(path: str) -> Column:
 
 
 def _string(path: str) -> Column:
-    return F.when(_type(path) == "STRING", F.expr(f"variant_get(v, '{path}', 'string')"))
+    return F.when(_type(path) == "STRING", F.expr(f"try_variant_get(v, '{path}', 'string')"))
 
 
 def _is_number_type(t: Column) -> Column:
@@ -97,7 +97,7 @@ def _common_rules() -> list[tuple[Column, str]]:
 def _track_rules() -> list[tuple[Column, str]]:
     props_type = _type("$.event.properties")
     is_object = F.coalesce(props_type.startswith("OBJECT"), F.lit(False))
-    entries = F.expr("map_entries(variant_get(v, '$.event.properties', 'map<string,variant>'))")
+    entries = F.expr("map_entries(try_variant_get(v, '$.event.properties', 'map<string,variant>'))")
     return [
         *_pattern_rule("$.event.name", "name", EVENT_NAME_PATTERN, "must be snake_case"),
         (props_type.isNotNull() & ~is_object, "properties: must be an object"),
@@ -112,8 +112,8 @@ def _track_rules() -> list[tuple[Column, str]]:
 def _entry_invalid(e: Column) -> Column:
     t = F.schema_of_variant(e["value"])
     key_len = F.length(e["key"])
-    str_len = F.length(F.variant_get(e["value"], "$", "string"))
-    finite = F.abs(F.variant_get(e["value"], "$", "double")) <= F.lit(1.7976931348623157e308)
+    str_len = F.length(F.try_variant_get(e["value"], "$", "string"))
+    finite = F.abs(F.try_variant_get(e["value"], "$", "double")) <= F.lit(1.7976931348623157e308)
     ok_value = (
         ((t == "STRING") & (str_len <= MAX_PROPERTY_STRING))
         | (t == "BOOLEAN")
@@ -124,7 +124,7 @@ def _entry_invalid(e: Column) -> Column:
 
 def _exposure_rules() -> list[tuple[Column, str]]:
     version_type = _type("$.event.configVersion")
-    version = F.expr("variant_get(v, '$.event.configVersion', 'double')")
+    version = F.expr("try_variant_get(v, '$.event.configVersion', 'double')")
     is_int = (
         F.coalesce(_is_number_type(version_type), F.lit(False))
         & (version == F.floor(version))
@@ -178,11 +178,11 @@ def parse_timestamp(col: Column) -> Column:
     """ISO datetime (already validated) -> UTC TIMESTAMP, truncated to microseconds.
 
     Spark's own cast rejects offsets beyond +-18:00, which the Zod pattern allows, so the offset is
-    applied by hand.
+    applied by hand. Never raises: an unparseable value gives NULL.
     """
     pattern = r"^(.*?)(Z|([+-])(\d\d):(\d\d))$"
-    local = F.regexp_extract(col, pattern, 1).cast("timestamp")
+    local = F.regexp_extract(col, pattern, 1).try_cast("timestamp")
     sign = F.when(F.regexp_extract(col, pattern, 3) == "-", F.lit(-1)).otherwise(F.lit(1))
-    minutes = F.regexp_extract(col, pattern, 4).cast("int") * 60 + F.regexp_extract(col, pattern, 5).cast("int")
+    minutes = F.regexp_extract(col, pattern, 4).try_cast("int") * 60 + F.regexp_extract(col, pattern, 5).try_cast("int")
     offset = F.when(F.regexp_extract(col, pattern, 2) == "Z", F.lit(0)).otherwise(sign * minutes)
     return F.timestamp_add("MINUTE", -offset, local)

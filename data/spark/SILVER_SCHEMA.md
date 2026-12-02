@@ -10,7 +10,7 @@ Regras gerais:
 
 ## `silver.events`
 
-Eventos válidos (`collectorEventSchema`), tipados, uma linha por `event_id` (AC-2.5, AC-3.2). Entre cópias do mesmo `event_id` fica a de menor `received_at`; empates são resolvidos por `source_file` e pela linha. Partição: `environment_id`, `days(event_ts)`.
+Eventos válidos (`collectorEventSchema`), tipados, uma linha por `event_id` (AC-2.5, AC-3.2). Entre cópias do mesmo `event_id` fica a de menor `received_at`; empates são resolvidos por `source_file` e pela linha. A deduplicação é pelo `event_id` global, em todos os ambientes, não por ambiente: é o que dizem a AC-3.2 e o FR-003 ("deduplicados por `eventId`"). Partição: `environment_id`, `days(event_ts)`.
 
 | Coluna               | Tipo                 | Conteúdo                                                                          |
 | -------------------- | -------------------- | --------------------------------------------------------------------------------- |
@@ -35,7 +35,7 @@ Para uma métrica `mean`, o valor é `numeric_properties[valueProperty]` (no Tri
 
 ## `silver.events_quarantine`
 
-Toda linha da bronze que não passa na validação, sem deduplicar e sem alterar (AC-3.2). Partição: `days(received_at)`.
+Toda linha da bronze que não passa na validação, sem deduplicar e sem alterar (AC-3.2). Cópias repetidas de uma linha inválida ficam todas aqui; não conte esta tabela como eventos únicos. Partição: `days(received_at)`.
 
 | Coluna           | Tipo            | Conteúdo                                                  |
 | ---------------- | --------------- | --------------------------------------------------------- |

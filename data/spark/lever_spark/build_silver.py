@@ -151,7 +151,7 @@ def build_orders(spark: SparkSession, catalog: str, store: LandingStore, workdir
         "source_file",
         F.from_json("value", ORDER_SCHEMA).alias("o"),
         F.json_object_keys("value").alias("keys"),
-    )
+    ).withColumn("placed_at", parse_timestamp(F.col("o.placedAt")))
     # The ETL writes only cleanOrderSchema fields. Anything else (a customer name, an address) or a
     # missing field stops the job: the row is not loaded and nothing of it is logged (002/AC-3.4).
     allowed = F.array(*[F.lit(k) for k in ORDER_KEYS])
@@ -165,6 +165,12 @@ def build_orders(spark: SparkSession, catalog: str, store: LandingStore, workdir
         | F.col("o.items").isNull()
         | F.col("o.totalCents").isNull()
         | F.col("o.state").isNull()
+        | F.col("placed_at").isNull()
+        | (F.size("o.items") < 1)
+        | F.exists(
+            "o.items",
+            lambda i: i.isNull() | i["productId"].isNull() | i["quantity"].isNull() | i["unitPriceCents"].isNull(),
+        )
     )
     bad_files = sorted({r.source_file for r in bad.select("source_file").distinct().collect()})
     if bad_files:
@@ -173,7 +179,7 @@ def build_orders(spark: SparkSession, catalog: str, store: LandingStore, workdir
     orders = parsed.select(
         F.col("o.orderId").alias("order_id"),
         F.col("o.userId").alias("user_id"),
-        parse_timestamp(F.col("o.placedAt")).alias("placed_at"),
+        F.col("placed_at"),
         F.col("o.totalCents").alias("total_cents"),
         F.col("o.state").alias("state"),
         F.transform(

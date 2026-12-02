@@ -26,7 +26,7 @@ from pyspark.sql import functions as F
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lever_spark.stores import LANDING_SUFFIX, LandingStore, s3_store_from_env  # noqa: E402
+from lever_spark.stores import LandingStore, read_landing_lines, s3_store_from_env  # noqa: E402
 
 NAMESPACE = "bronze"
 REGISTRY = "_ingested_files"
@@ -110,21 +110,8 @@ def load_dataset(
     if not new_keys:
         return {}
 
-    # Local copies get plain names (keys hold '=' and ':', which Spark paths would mangle) and
-    # are mapped back to their key by file name.
-    local: dict[str, str] = {}
-    for i, key in enumerate(new_keys):
-        name = f"{ds.name}-{i:08d}{LANDING_SUFFIX}"
-        store.copy_to(key, workdir / name)
-        local[name] = key
-    mapping = spark.createDataFrame(list(local.items()), "local_name STRING, source_file STRING")
-    # Spark decompresses .gz by extension; one row per line, blank lines dropped.
-    lines = (
-        spark.read.text([str(workdir / name) for name in local])
-        .withColumn("local_name", F.regexp_extract(F.input_file_name(), r"([^/]+)$", 1))
-        .where(F.length(F.trim("value")) > 0)
-        .join(F.broadcast(mapping), "local_name")
-    )
+    lines = read_landing_lines(spark, store, new_keys, workdir)
+    assert lines is not None
     rows = ds.columns(lines).cache()
     counts = {r.source_file: r["count"] for r in rows.groupBy("source_file").count().collect()}
     rows.writeTo(table(catalog, ds.name)).append()

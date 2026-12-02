@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Protocol
 
@@ -99,15 +100,21 @@ def s3_store_from_env(spark: SparkSession) -> S3Store:
 
 
 
-def read_landing_lines(spark: SparkSession, store: LandingStore, prefix: str, workdir: Path) -> DataFrame | None:
-    """Non-blank lines of every landing file under ``prefix`` as (value, source_file); None if no file.
+def read_landing_lines(
+    spark: SparkSession, store: LandingStore, keys: str | list[str], workdir: Path
+) -> DataFrame | None:
+    """Non-blank lines of the given landing files as (value, source_file); None if there is none.
+
+    ``keys`` is a list of keys, or a prefix whose files are all read.
 
     Files are copied to ``workdir`` under plain names (keys hold '=' and ':', which Spark paths
     would mangle) and mapped back to their key by file name.
     """
-    keys = store.list_keys(prefix)
+    if isinstance(keys, str):
+        keys = store.list_keys(keys)
     if not keys:
         return None
+    workdir = Path(tempfile.mkdtemp(prefix="landing-", dir=workdir))  # one folder per call: no name clashes
     local: dict[str, str] = {}
     for i, key in enumerate(keys):
         name = f"landing-{i:08d}{LANDING_SUFFIX}"
