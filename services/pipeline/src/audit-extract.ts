@@ -4,8 +4,12 @@ import { gzip } from 'node:zlib';
 import { ListObjectsV2Command, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { auditLog, type Database } from '@lever/db';
 import { and, asc, lte, sql } from 'drizzle-orm';
+import pino, { type Logger } from 'pino';
 
 const gzipAsync = promisify(gzip);
+
+export const DEFAULT_LAG_MS = 60_000;
+const defaultLogger = pino({ name: 'pipeline' });
 
 export const AUDIT_PREFIX = 'bronze/config_changes_raw/';
 
@@ -13,8 +17,15 @@ export interface ExtractAuditLogOptions {
   db: Database;
   s3: S3Client;
   bucket: string;
-  /** Rows created after this instant are left for a later run. */
+  /** Clock; injectable for tests. */
   now: () => Date;
+  /**
+   * Rows newer than `now() - lagMs` are left for a later run, so a transaction that started
+   * earlier but commits later is not stranded below the watermark (default 60 s).
+   */
+  lagMs?: number;
+  /** Receives one `info` line per run with `rows` and `key` only (no row contents). */
+  logger?: Logger;
   /** Maximum rows in the file written by this run. */
   batchSize: number;
 }
@@ -85,13 +96,16 @@ const isoMicros = (column: typeof auditLog.createdAt | typeof auditLog.updatedAt
  * Each line holds the row as stored (snake_case column names; timestamps as microsecond ISO
  * strings so no precision is lost; `before`/`after` as JSON).
  *
- * Caveat: a transaction that commits late with an older `created_at` than a row already extracted
- * would be skipped. `now` bounds the extraction so the caller can leave a safety lag.
+ * Late commits: only rows with `created_at <= now - lagMs` are selected, so a transaction that
+ * commits within the lag window cannot fall below the watermark. A transaction open longer than
+ * `lagMs` can still be missed; keep `lagMs` above the longest write transaction.
  */
 export async function extractAuditLog(
   options: ExtractAuditLogOptions,
 ): Promise<ExtractAuditLogResult> {
   const { db, s3, bucket, batchSize } = options;
+  const logger = options.logger ?? defaultLogger;
+  const cutoff = new Date(options.now().getTime() - (options.lagMs ?? DEFAULT_LAG_MS));
   const mark = await readWatermark(s3, bucket);
 
   const createdAtText = isoMicros(auditLog.createdAt);
@@ -114,12 +128,15 @@ export async function extractAuditLog(
       updated_at: isoMicros(auditLog.updatedAt),
     })
     .from(auditLog)
-    .where(and(lte(auditLog.createdAt, options.now()), after))
+    .where(and(lte(auditLog.createdAt, cutoff), after))
     .orderBy(asc(auditLog.createdAt), asc(auditLog.id))
     .limit(batchSize);
 
   const last = rows.at(-1);
-  if (last === undefined) return { rows: 0, key: null };
+  if (last === undefined) {
+    logger.info({ rows: 0, key: null }, 'audit log extraction: nothing new');
+    return { rows: 0, key: null };
+  }
 
   const key = watermarkKey({ createdAt: last.created_at, id: last.id });
   const body = await gzipAsync(rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
@@ -132,5 +149,6 @@ export async function extractAuditLog(
       ContentEncoding: 'gzip',
     }),
   );
+  logger.info({ rows: rows.length, key }, 'audit log extracted');
   return { rows: rows.length, key };
 }

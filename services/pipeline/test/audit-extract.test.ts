@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { createDb, auditLog, type DbConnection } from '@lever/db';
+import pino, { type Logger } from 'pino';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { extractAuditLog, parseWatermarkKey, watermarkKey } from '../src/audit-extract.js';
@@ -58,8 +59,10 @@ async function insertAudit(id: string, createdAt: Date): Promise<void> {
   });
 }
 
-async function extract(now: Date, batchSize = 1000) {
+async function extract(now: Date, batchSize = 1000, lagMs = 0, logger?: Logger) {
   return extractAuditLog({
+    ...(logger === undefined ? {} : { logger }),
+    lagMs,
     db: connection.db,
     s3: lake.client,
     bucket: lake.bucket,
@@ -165,5 +168,59 @@ describe('watermark key', () => {
     await lake.client.send(
       new DeleteObjectCommand({ Bucket: lake.bucket, Key: `${PREFIX}~bad.txt` }),
     );
+  });
+});
+
+describe('safety lag', () => {
+  const id = '00000000-0000-4000-8000-000000000401';
+
+  it('a row newer than now - lagMs waits for a later run', async () => {
+    const createdAt = new Date(Date.now() + 20 * 3_600_000);
+    await insertAudit(id, createdAt);
+    const lagMs = 30_000;
+
+    // 10 s after the row: still inside the lag window.
+    expect(await extract(new Date(createdAt.getTime() + 10_000), 1000, lagMs)).toEqual({
+      rows: 0,
+      key: null,
+    });
+    // Advanced past the lag window.
+    const later = await extract(new Date(createdAt.getTime() + lagMs), 1000, lagMs);
+    expect(later.rows).toBe(1);
+  });
+
+  it('applies a 60 s default lag when lagMs is omitted', async () => {
+    const createdAt = new Date(Date.now() + 30 * 3_600_000);
+    await insertAudit('00000000-0000-4000-8000-000000000402', createdAt);
+    const run = (offsetMs: number) =>
+      extractAuditLog({
+        db: connection.db,
+        s3: lake.client,
+        bucket: lake.bucket,
+        now: () => new Date(createdAt.getTime() + offsetMs),
+        batchSize: 1000,
+      });
+    expect(await run(59_000)).toEqual({ rows: 0, key: null });
+    expect((await run(60_000)).rows).toBe(1);
+  });
+
+  it('logs rows and key without row contents', async () => {
+    await insertAudit(
+      '00000000-0000-4000-8000-000000000403',
+      new Date(Date.now() + 40 * 3_600_000),
+    );
+    const chunks: string[] = [];
+    const logger = pino(
+      { level: 'info' },
+      {
+        write: (line: string) => {
+          chunks.push(line);
+        },
+      },
+    );
+    const result = await extract(new Date('2099-01-01T00:00:00Z'), 1000, 0, logger);
+    const entry = JSON.parse(chunks.join('')) as Record<string, unknown>;
+    expect(entry).toMatchObject({ level: 30, rows: 1, key: result.key });
+    expect(chunks.join('')).not.toContain('project_id');
   });
 });
