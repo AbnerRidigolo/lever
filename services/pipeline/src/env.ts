@@ -17,6 +17,12 @@ export const pipelineEnvSchema = z.object({
   PIPELINE_AUDIT_BATCH_SIZE: positiveInt(5000),
   /** Upper bound for one request to the lake; a hung connection is abandoned. */
   PIPELINE_S3_TIMEOUT_MS: positiveInt(10_000),
+  /** audit_log rows newer than `now - lag` wait for a later run (see `extractAuditLog`). */
+  PIPELINE_AUDIT_LAG_MS: z.coerce.number().int().nonnegative().default(60_000),
+  /** Maximum orders written to one silver-landing file per batch. */
+  PIPELINE_ORDERS_BATCH_SIZE: positiveInt(500),
+  /** Upper bound on batches per step and run, so a backlog that never drains cannot loop forever. */
+  PIPELINE_MAX_BATCHES: positiveInt(100),
 });
 export type PipelineEnv = z.infer<typeof pipelineEnvSchema>;
 

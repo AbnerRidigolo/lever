@@ -17,7 +17,22 @@ describe('loadPipelineEnv', () => {
       LAKE_BUCKET: 'lever-lake',
       PIPELINE_AUDIT_BATCH_SIZE: 5000,
       PIPELINE_S3_TIMEOUT_MS: 10_000,
+      PIPELINE_AUDIT_LAG_MS: 60_000,
+      PIPELINE_ORDERS_BATCH_SIZE: 500,
+      PIPELINE_MAX_BATCHES: 100,
     });
+  });
+
+  it('002/D9: validates the audit extraction lag, which may be zero', () => {
+    expect(
+      loadPipelineEnv({ DATABASE_URL, PIPELINE_AUDIT_LAG_MS: '0' }).PIPELINE_AUDIT_LAG_MS,
+    ).toBe(0);
+    expect(() => loadPipelineEnv({ DATABASE_URL, PIPELINE_AUDIT_LAG_MS: '-1' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => loadPipelineEnv({ DATABASE_URL, PIPELINE_AUDIT_LAG_MS: 'soon' })).toThrow(
+      EnvValidationError,
+    );
   });
 
   it('rejects an invalid value', () => {

@@ -133,9 +133,9 @@ jobs:
           docker compose --profile lakehouse logs --no-color --tail=200
 
   pipeline:
-    name: Pipeline smoke
+    name: Pipeline smoke and e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -170,6 +170,11 @@ jobs:
       # broken seed that must stop dbt build (002/FR-008, AC-3.5, AC-3.6, AC-3.7).
       - name: Gold (dbt) tests
         run: bash data/dbt/scripts/test-gold.sh
+
+      # pnpm pipeline:run twice on data tagged with a run id: gold rows vs hand-computed values,
+      # second run identical (002/AC-3.5), and no customer name in the bucket (002/AC-3.4).
+      - name: Pipeline e2e
+        run: bash infra/lakehouse/pipeline-e2e.sh
 
       - name: Pipeline logs
         if: failure()
