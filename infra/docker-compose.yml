@@ -1,5 +1,6 @@
 # Local infrastructure for Lever (specs 001 and 002): Postgres, Prometheus, Grafana, Tempo, Mailpit
-# and the lakehouse (SeaweedFS, Iceberg REST catalog and Trino).
+# and the lakehouse (SeaweedFS, Iceberg REST catalog, Trino, plus the on-demand Spark and dbt
+# containers of the pipeline).
 # Run from the repository root with `docker compose up -d` (see compose.yaml). The lakehouse is
 # heavy (a Trino JVM and port 8080), so it sits behind the `lakehouse` profile:
 # `docker compose --profile lakehouse up -d`.
@@ -173,22 +174,75 @@ services:
     depends_on:
       iceberg-rest:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
       LAKE_BUCKET: ${LAKE_BUCKET:-lever-lake}
       LAKE_S3_ENDPOINT: http://seaweedfs:8333
       LAKE_S3_REGION: ${LAKE_S3_REGION:-us-east-1}
       LAKE_S3_ACCESS_KEY: ${LAKE_S3_ACCESS_KEY:-lever-local-access-key}
       LAKE_S3_SECRET_KEY: ${LAKE_S3_SECRET_KEY:-lever-local-secret-key}
+      POSTGRES_USER: ${POSTGRES_USER:-lever}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lever}
+      POSTGRES_DB: ${POSTGRES_DB:-lever}
     ports:
       - '${TRINO_PORT:-8080}:8080'
     volumes:
       - ./trino/catalog/lake.properties:/etc/trino/catalog/lake.properties:ro
+      - ./trino/catalog/postgres.properties:/etc/trino/catalog/postgres.properties:ro
+      - ./trino/access-control.properties:/etc/trino/access-control.properties:ro
+      - ./trino/access-control.json:/etc/trino/access-control.json:ro
     healthcheck:
       test: ['CMD-SHELL', 'trino --execute "SELECT 1" >/dev/null 2>&1 || exit 1']
       interval: 10s
       timeout: 10s
       retries: 30
       start_period: 20s
+
+  spark:
+    profiles: [lakehouse]
+    # Spark jobs of the pipeline (bronze load, silver build), run on demand:
+    # docker compose --profile lakehouse run --rm spark lake-submit /opt/lever/spark/<job>.py
+    # The `lake` catalog is configured by lake-submit from these variables.
+    build:
+      context: ./spark
+    image: lever-spark:local
+    depends_on:
+      iceberg-rest:
+        condition: service_healthy
+    environment:
+      LAKE_BUCKET: ${LAKE_BUCKET:-lever-lake}
+      LAKE_S3_ENDPOINT: http://seaweedfs:8333
+      LAKE_S3_REGION: ${LAKE_S3_REGION:-us-east-1}
+      LAKE_S3_ACCESS_KEY: ${LAKE_S3_ACCESS_KEY:-lever-local-access-key}
+      LAKE_S3_SECRET_KEY: ${LAKE_S3_SECRET_KEY:-lever-local-secret-key}
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+    volumes:
+      - ../data/spark:/opt/lever/spark:ro
+
+  dbt:
+    profiles: [lakehouse]
+    # dbt for the gold layer, run on demand:
+    # docker compose --profile lakehouse run --rm dbt build
+    # It talks to Trino (catalogs `lake` and `postgres`); the S3 settings live on Trino.
+    build:
+      context: ../data/dbt
+      dockerfile: ../../infra/dbt/Dockerfile
+    image: lever-dbt:local
+    depends_on:
+      trino:
+        condition: service_healthy
+    environment:
+      LAKE_BUCKET: ${LAKE_BUCKET:-lever-lake}
+      LAKE_S3_ENDPOINT: http://seaweedfs:8333
+      LAKE_S3_REGION: ${LAKE_S3_REGION:-us-east-1}
+      LAKE_S3_ACCESS_KEY: ${LAKE_S3_ACCESS_KEY:-lever-local-access-key}
+      LAKE_S3_SECRET_KEY: ${LAKE_S3_SECRET_KEY:-lever-local-secret-key}
+      ICEBERG_REST_URI: http://iceberg-rest:8181
+      TRINO_HOST: trino
+      TRINO_PORT: '8080'
+    volumes:
+      - ../data/dbt:/workspace/dbt:ro
 
 volumes:
   postgres-data:

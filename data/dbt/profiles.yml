@@ -1,0 +1,14 @@
+# dbt targets Trino, catalog `lake` (Iceberg). Host and port can be overridden by the
+# environment; the defaults are the compose service.
+lever:
+  target: local
+  outputs:
+    local:
+      type: trino
+      method: none
+      user: dbt
+      host: "{{ env_var('TRINO_HOST', 'trino') }}"
+      port: "{{ env_var('TRINO_PORT', '8080') | as_number }}"
+      database: lake
+      schema: gold
+      threads: 4

@@ -1,0 +1,3 @@
+{
+  "catalogs": [{ "catalog": "postgres", "allow": "read-only" }, { "allow": "all" }]
+}
