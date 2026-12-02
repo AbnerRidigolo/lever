@@ -20,6 +20,7 @@ Da spec 002 ([Eventos e lakehouse](specs/002-eventos-e-lakehouse/spec.md)) estã
 
 - **Etapa `base-002`:** contratos de eventos, tabelas, seed e o lakehouse local (SeaweedFS, catálogo Iceberg e Trino).
 - **Etapa `collector`:** o coletor de eventos em [`services/collector`](services/collector/README.md), em <http://localhost:4100>. Grava os eventos aceitos na bronze, como objetos no S3 do lakehouse.
+- **Etapa `pipeline`:** o pipeline de dados em [`services/pipeline`](services/pipeline/README.md) e [`data`](data/README.md): extração do `audit_log`, ETL dos pedidos, bronze e silver com Spark e gold com dbt. Rode tudo com `pnpm pipeline:run` (veja [Pipeline de dados](#pipeline-de-dados)). O passo de análise ainda é um stub, até o `services/analysis` existir.
 
 ## Pré-requisitos
 
@@ -97,6 +98,16 @@ O seed pode ser rodado mais de uma vez sem duplicar dados.
 
 Para criar uma migration depois de alterar `packages/db/src/schema`, rode `pnpm --filter @lever/db db:generate`. Só uma worktree por vez pode criar migrations (AGENTS.md).
 
+## Pipeline de dados
+
+Com o lakehouse no ar (`docker compose --profile lakehouse up -d`) e o banco migrado e semeado, um comando roda a extração do `audit_log`, o ETL dos pedidos, o `load_bronze`, o `build_silver` e o `dbt build`, um passo por vez:
+
+```bash
+pnpm pipeline:run
+```
+
+Rodar de novo não muda a silver nem a gold (AC-3.5). Spark e dbt nunca rodam ao mesmo tempo (o catálogo Iceberg local usa SQLite); se o catálogo travar, `docker compose --profile lakehouse restart iceberg-rest`. O teste de ponta a ponta é `bash infra/lakehouse/pipeline-e2e.sh`. Detalhes, layout do bucket e limites em [`services/pipeline/README.md`](services/pipeline/README.md) e [`data/README.md`](data/README.md).
+
 ## SDK
 
 O app cliente avalia flags e variantes localmente com `@lever/sdk`, sem chamada de rede por avaliação:
@@ -123,6 +134,7 @@ apps/
 services/
   decision/         Fastify — configuração, avaliação e stream (worktree decision)
   collector/        Fastify — coleta de eventos para a bronze (fase 2)
+  pipeline/         extração do audit_log, ETL dos pedidos e orquestração do pipeline (fase 2)
   recommendation/   fase 3
   agents/           fase 4
 packages/
@@ -131,6 +143,9 @@ packages/
   db/               schema Drizzle, migrations, seed e testes de integração
   sdk/              SDK TypeScript (worktree sdk)
   service-kit/      código Fastify compartilhado pelos serviços: auth por API key, erros, logger, health e métricas HTTP
+data/
+  spark/            jobs PySpark da bronze e da silver (fase 2)
+  dbt/              modelos e testes da gold (fase 2)
 ml/                 fase 3
 infra/              docker-compose, Prometheus, Grafana, k6
 specs/              specs do SDD
