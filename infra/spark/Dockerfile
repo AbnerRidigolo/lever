@@ -19,5 +19,11 @@ ADD --chmod=644 \
 
 COPY --chmod=755 lake-submit.sh /usr/local/bin/lake-submit
 
-ENV PYTHONDONTWRITEBYTECODE=1
+# pytest for the job tests (data/spark/tests), run in this image:
+# docker compose --profile lakehouse run --rm --no-deps spark run-spark-tests
+RUN pip install --no-cache-dir pytest==8.4.2
+COPY --chmod=755 run-spark-tests.sh /usr/local/bin/run-spark-tests
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+  PYTHONPATH=/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
 USER spark

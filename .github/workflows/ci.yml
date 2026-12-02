@@ -162,6 +162,10 @@ jobs:
       - name: Pipeline smoke
         run: bash infra/lakehouse/pipeline-smoke.sh
 
+      # pytest of the Spark jobs (load_bronze, ...) with a local Iceberg catalog.
+      - name: Spark job tests
+        run: docker compose --profile lakehouse run --rm --no-deps spark run-spark-tests
+
       - name: Pipeline logs
         if: failure()
         run: |
