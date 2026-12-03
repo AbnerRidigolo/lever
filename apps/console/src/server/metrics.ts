@@ -1,9 +1,9 @@
-import { experimentMetrics, experiments, metrics } from '@lever/db';
+import { experimentEnvironments, experimentMetrics, experiments, metrics } from '@lever/db';
 import { metricInputSchema, type MetricInput } from '@lever/schemas';
 import { and, asc, eq } from 'drizzle-orm';
 
 import { requireRole, type ProjectRef } from './authz';
-import type { ServiceContext } from './context';
+import type { ServiceContext, Transaction } from './context';
 import { DomainError, isUniqueViolation } from './errors';
 import { runMutation } from './mutation';
 
@@ -63,7 +63,7 @@ export async function createMetric(ctx: ServiceContext, where: ProjectRef, input
         resourceType: 'metric',
         resourceId: metric.id,
         before: null,
-        after: data,
+        after: definitionOf(metric),
       });
       return metric;
     });
@@ -85,6 +85,34 @@ function definitionOf(metric: Metric) {
   };
 }
 
+/**
+ * Experiments that use this metric and run in at least one environment (002/AC-4.3). Reused by
+ * every change that must wait until the experiment is paused.
+ */
+export async function runningExperimentsUsingMetric(
+  db: Pick<Transaction, 'selectDistinct'>,
+  metricId: string,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ key: experiments.key })
+    .from(experimentMetrics)
+    .innerJoin(experiments, eq(experiments.id, experimentMetrics.experimentId))
+    .innerJoin(experimentEnvironments, eq(experimentEnvironments.experimentId, experiments.id))
+    .where(
+      and(eq(experimentMetrics.metricId, metricId), eq(experimentEnvironments.status, 'running')),
+    )
+    .orderBy(asc(experiments.key));
+  return rows.map((row) => row.key);
+}
+
+const LOCKED_FIELDS = [
+  'type',
+  'eventName',
+  'valueProperty',
+  'denominatorEventName',
+  'direction',
+] as const;
+
 export async function updateMetric(
   ctx: ServiceContext,
   where: ProjectRef,
@@ -100,9 +128,25 @@ export async function updateMetric(
         .where(and(eq(metrics.id, metricId), eq(metrics.projectId, m.access.projectId)));
       if (before === undefined) throw new DomainError('not_found', 'Métrica não encontrada');
 
+      const next = metricColumns(data);
+      const unchanged = (['key', 'name', ...LOCKED_FIELDS] as const).every(
+        (field) => before[field] === next[field],
+      );
+      if (unchanged) return before;
+
+      if (LOCKED_FIELDS.some((field) => before[field] !== next[field])) {
+        const running = await runningExperimentsUsingMetric(m.tx, metricId);
+        if (running.length > 0) {
+          throw new DomainError(
+            'conflict',
+            `Métrica em experimento em execução: ${running.join(', ')}. Pause o experimento antes de alterar a definição`,
+          );
+        }
+      }
+
       const [metric] = await m.tx
         .update(metrics)
-        .set(metricColumns(data))
+        .set(next)
         .where(eq(metrics.id, metricId))
         .returning();
       if (metric === undefined) throw new Error('metric was not updated');
