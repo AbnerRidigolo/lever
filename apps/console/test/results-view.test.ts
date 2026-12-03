@@ -67,7 +67,7 @@ function input(
   overrides: Partial<ResultsViewInput> = {},
 ): ResultsViewInput {
   return {
-    experiment: { variants },
+    experiment: { key: 'exp', variants },
     environment: 'production',
     plan: plan(1_000),
     metrics: entries,
@@ -231,6 +231,7 @@ describe('buildResultsView', () => {
     );
     expect(treatmentOf(unknownValue)?.value).toBeNull();
     expect(unknownValue.controlKey).toBe('control');
+    expect(unknownValue.experimentKey).toBe('exp');
 
     const noControl = buildResultsView(
       input([{ metric: conv, role: 'primary' }], [row(conv, 'treatment', { users: 5_000 })], {

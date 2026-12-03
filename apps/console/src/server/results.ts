@@ -46,6 +46,7 @@ export interface ResultsView {
   /** Set when a run newer than the one shown has failed. */
   lastFailure?: Date;
   /** The key of the control variant, null when the experiment has none. */
+  experimentKey: string;
   controlKey: string | null;
   /** False when no sample size is planned (002/AC-6.3): the page asks for the plan. */
   hasPlan: boolean;
@@ -61,12 +62,13 @@ export interface EmptyResults {
   empty: true;
   environment: { key: EnvironmentKey; isTest: boolean };
   plan: ExperimentPlan;
+  experimentKey: string;
   controlKey: string | null;
   lastFailure?: Date;
 }
 
 export interface ResultsViewInput {
-  experiment: { variants: { key: string; isControl: boolean }[] };
+  experiment: { key: string; variants: { key: string; isControl: boolean }[] };
   environment: EnvironmentKey;
   plan: ExperimentPlan;
   /** Metrics attached to the experiment now, with their role. */
@@ -197,6 +199,7 @@ export function buildResultsView(input: ResultsViewInput): ResultsView {
 
   return {
     environment: { key: input.environment, isTest: input.environment === 'development' },
+    experimentKey: experiment.key,
     controlKey,
     hasPlan: planned !== null && planned > 0,
     dataThrough: input.run.dataThrough,
@@ -262,7 +265,14 @@ export async function getExperimentResults(
   const failure = lastFailure === undefined ? {} : { lastFailure };
 
   if (succeeded === undefined) {
-    return { empty: true, environment, plan: setup.plan, controlKey, ...failure };
+    return {
+      empty: true,
+      environment,
+      plan: setup.plan,
+      experimentKey: experiment.key,
+      controlKey,
+      ...failure,
+    };
   }
   const results = await ctx.db
     .select()
@@ -274,7 +284,14 @@ export async function getExperimentResults(
       ),
     );
   if (results.length === 0) {
-    return { empty: true, environment, plan: setup.plan, controlKey, ...failure };
+    return {
+      empty: true,
+      environment,
+      plan: setup.plan,
+      experimentKey: experiment.key,
+      controlKey,
+      ...failure,
+    };
   }
   const [srm] = await ctx.db
     .select({ pValue: srmChecks.pValue, excludedUsers: srmChecks.excludedUsers })

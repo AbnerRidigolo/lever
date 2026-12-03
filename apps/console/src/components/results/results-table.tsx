@@ -77,7 +77,11 @@ export function ResultsTable({
                 <EffectCell row={variant} type={type} />
                 <td className="px-2 py-1.5">
                   <span className="flex flex-wrap gap-1">
-                    {variant.significant ? <Badge tone="green">significativo</Badge> : null}
+                    {variant.significant ? (
+                      <Badge tone={variant.desiredDirection === false ? 'amber' : 'green'}>
+                        significativo
+                      </Badge>
+                    ) : null}
                     {variant.significant && variant.desiredDirection !== null ? (
                       variant.desiredDirection ? (
                         <Badge tone="green">na direção desejada</Badge>

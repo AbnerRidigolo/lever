@@ -88,8 +88,7 @@ export default async function ResultsPage({
   const { slug, id } = await params;
   const raw = await searchParams;
   const query = { env: first(raw.env), adjust: first(raw.adjust) };
-  const parsed = resultsQuerySchema.safeParse(query);
-  const adjust = parsed.success ? parsed.data.adjust : 'cuped';
+  const { adjust } = resultsQuerySchema.parse(query);
   const ctx = await pageContext();
   const view = await loadOrDeny(() => getExperimentResults(ctx, { slug }, id, query));
   const base = `/projects/${slug}/experiments/${id}/results`;
@@ -100,7 +99,7 @@ export default async function ResultsPage({
 
   return (
     <main className="flex flex-col gap-4">
-      <PageTitle>Resultados do experimento</PageTitle>
+      <PageTitle>Resultados: {view.experimentKey}</PageTitle>
       {'empty' in view ? (
         <EmptyState empty={view} selector={selector} />
       ) : (

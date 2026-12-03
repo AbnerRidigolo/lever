@@ -87,6 +87,9 @@ describe('console input schemas', () => {
 
   it('results query defaults to production and cuped', () => {
     expect(resultsQuerySchema.parse({})).toEqual({ env: 'production', adjust: 'cuped' });
-    expect(resultsQuerySchema.safeParse({ adjust: 'other' }).success).toBe(false);
+    expect(resultsQuerySchema.parse({ adjust: 'other' })).toEqual({
+      env: 'production',
+      adjust: 'cuped',
+    });
   });
 });
