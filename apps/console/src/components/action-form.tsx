@@ -10,13 +10,19 @@ import { Button } from './ui';
 export function SubmitButton({
   children,
   variant,
+  disabled = false,
 }: {
   children: ReactNode;
   variant?: 'primary' | 'secondary' | 'danger';
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending} {...(variant === undefined ? {} : { variant })}>
+    <Button
+      type="submit"
+      disabled={pending || disabled}
+      {...(variant === undefined ? {} : { variant })}
+    >
       {children}
     </Button>
   );
@@ -54,10 +60,13 @@ export function ActionForm<T>({
   action,
   children,
   className,
+  confirm,
 }: {
   action: (state: ActionState<T>, form: FormData) => Promise<ActionState<T>>;
   children: ReactNode;
   className?: string;
+  /** Asks the user to confirm before the action is submitted. */
+  confirm?: string;
 }) {
   const [state, formAction] = useActionState(action, { status: 'idle' });
   const formRef = useRef<HTMLFormElement>(null);
@@ -74,6 +83,7 @@ export function ActionForm<T>({
       className={className ?? 'flex flex-col gap-3'}
       onSubmit={(event) => {
         event.preventDefault();
+        if (confirm !== undefined && !window.confirm(confirm)) return;
         const data = new FormData(event.currentTarget);
         startTransition(() => {
           formAction(data);

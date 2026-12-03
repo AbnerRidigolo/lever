@@ -1,27 +1,13 @@
-import { METRIC_ROLES, type MetricRole } from '@lever/schemas';
+import { METRIC_ROLES } from '@lever/schemas';
 
 import { ActionForm, SubmitButton } from '@/components/action-form';
-import { METRIC_TYPE_LABELS } from '@/lib/metric-labels';
+import { LockNotice } from '@/components/lock-notice';
 import { Card, Select } from '@/components/ui';
+import { METRIC_TYPE_LABELS, ROLE_LABELS } from '@/lib/metric-labels';
 import type { ExperimentSetup } from '@/server/experiment-metrics';
 import type { Metric } from '@/server/metrics';
 
 import { setExperimentMetricsAction } from './actions';
-
-export const ROLE_LABELS: Record<MetricRole, string> = {
-  primary: 'Principal',
-  secondary: 'Secundária',
-  guardrail: 'Proteção',
-};
-
-export function LockNotice() {
-  return (
-    <p role="note" className="rounded-md bg-amber-50 p-2 text-sm dark:bg-amber-950">
-      O experimento está em execução. Para mudar métricas, papéis ou plano, pause-o em todos os
-      ambientes.
-    </p>
-  );
-}
 
 export function MetricsSection({
   slug,
@@ -41,6 +27,7 @@ export function MetricsSection({
   if (!canEdit) {
     return (
       <Card title="Métricas">
+        {setup.locked ? <LockNotice /> : null}
         {setup.metrics.length === 0 ? (
           <p className="text-sm">Nenhuma métrica definida.</p>
         ) : (
@@ -96,7 +83,7 @@ export function MetricsSection({
             ))}
           </ul>
           <div>
-            <SubmitButton>Salvar métricas</SubmitButton>
+            <SubmitButton disabled={setup.locked}>Salvar métricas</SubmitButton>
           </div>
         </ActionForm>
       )}

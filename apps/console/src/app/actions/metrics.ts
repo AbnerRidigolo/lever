@@ -43,6 +43,7 @@ export async function deleteMetricAction(
   const state = await runAction(async (ctx) => {
     await deleteMetric(ctx, { slug }, metricId);
   });
+  revalidatePath(`/projects/${slug}/metrics`);
   if (state.status === 'success') redirect(`/projects/${slug}/metrics`);
   return state;
 }

@@ -65,7 +65,10 @@ export default async function MetricPage({
         <History entries={history.entries} />
       </Card>
       {canEdit ? (
-        <ActionForm action={deleteMetricAction.bind(null, slug, id)}>
+        <ActionForm
+          action={deleteMetricAction.bind(null, slug, id)}
+          confirm={`Apagar a métrica ${metric.key}? Esta ação não pode ser desfeita.`}
+        >
           <div>
             <SubmitButton variant="danger">Apagar métrica</SubmitButton>
           </div>

@@ -1,9 +1,9 @@
 import { ActionForm, SubmitButton } from '@/components/action-form';
+import { LockNotice } from '@/components/lock-notice';
 import { Card, Field, Input, Select } from '@/components/ui';
 import type { ExperimentSetup } from '@/server/experiment-metrics';
 
 import { setExperimentPlanAction } from './actions';
-import { LockNotice } from './metrics-section';
 
 export function PlanSection({
   slug,
@@ -21,6 +21,7 @@ export function PlanSection({
   if (!canEdit) {
     return (
       <Card title="Plano">
+        {setup.locked ? <LockNotice /> : null}
         <dl className="flex flex-col gap-1 text-sm">
           <div>Tamanho de amostra por variante: {plan.plannedSampleSize ?? 'não definido'}</div>
           <div>
@@ -89,7 +90,7 @@ export function PlanSection({
           </Field>
         </div>
         <div>
-          <SubmitButton>Salvar plano</SubmitButton>
+          <SubmitButton disabled={setup.locked}>Salvar plano</SubmitButton>
         </div>
       </ActionForm>
     </Card>

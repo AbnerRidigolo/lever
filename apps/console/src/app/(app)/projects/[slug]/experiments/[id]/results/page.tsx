@@ -149,6 +149,7 @@ export default async function ResultsPage({
                     row={row}
                     adjust={adjust}
                     controlKey={controlKey}
+                    guardrail={section.role === 'guardrail'}
                   />
                 ))}
               </div>

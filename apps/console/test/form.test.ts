@@ -7,6 +7,7 @@ import {
   metricFromForm,
   parseFlagValue,
   parseRuleValue,
+  planFromForm,
   percentToBps,
 } from '@/lib/form';
 
@@ -93,5 +94,25 @@ describe('form parsing', () => {
     expect(metricInputSchema.safeParse(metricFromForm(form({ type: 'bogus' }))).success).toBe(
       false,
     );
+  });
+});
+
+describe('planFromForm', () => {
+  const form = (plannedSampleSize: string) => {
+    const data = new FormData();
+    data.set('plannedSampleSize', plannedSampleSize);
+    data.set('mde', '');
+    data.set('alpha', '0,05');
+    data.set('power', '0,8');
+    return planFromForm(data) as { plannedSampleSize: number | null; alpha: number };
+  };
+
+  it('002/AC-5.4: a separator in the sample size is rejected, never read as 1', () => {
+    expect(form('1000').plannedSampleSize).toBe(1000);
+    expect(form('').plannedSampleSize).toBeNull();
+    expect(form('1,000').plannedSampleSize).toBeNaN();
+    expect(form('1.000').plannedSampleSize).toBeNaN();
+    expect(form('12 000').plannedSampleSize).toBeNaN();
+    expect(form('0,05').alpha).toBe(0.05);
   });
 });

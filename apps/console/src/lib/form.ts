@@ -97,6 +97,16 @@ export function metricFromForm(form: FormData): unknown {
   return base;
 }
 
+/**
+ * Whole number from a text field: empty is null, digits only. Any separator ("1,000", "1.000")
+ * is NaN for the schema to reject, never silently read as 1.
+ */
+function optionalInteger(raw: string): number | null {
+  const value = raw.trim();
+  if (value === '') return null;
+  return /^\d+$/.test(value) ? Number(value) : Number.NaN;
+}
+
 /** Number from a text field: empty is null, anything unparsable is NaN for the schema to reject. */
 function optionalNumber(raw: string): number | null {
   return raw.trim() === '' ? null : Number(raw.trim().replace(',', '.'));
@@ -119,7 +129,7 @@ export function metricsFromForm(form: FormData): unknown {
 export function planFromForm(form: FormData): unknown {
   const mde = optionalNumber(text(form, 'mde'));
   return {
-    plannedSampleSize: optionalNumber(text(form, 'plannedSampleSize')),
+    plannedSampleSize: optionalInteger(text(form, 'plannedSampleSize')),
     mde: mde === null ? null : { kind: text(form, 'mdeKind'), value: mde },
     alpha: optionalNumber(text(form, 'alpha')) ?? Number.NaN,
     power: optionalNumber(text(form, 'power')) ?? Number.NaN,
