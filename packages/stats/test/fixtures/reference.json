@@ -1,0 +1,238 @@
+{
+  "conversion": {
+    "control": {
+      "n": 10000,
+      "sumY": 1000
+    },
+    "treatment": {
+      "n": 10000,
+      "sumY": 1100
+    },
+    "valueControl": 0.1,
+    "valueTreatment": 0.11,
+    "deltaAbs": 0.009999999999999995,
+    "ciLow": 0.0015040591315121157,
+    "ciHigh": 0.018495940868487874,
+    "z": 2.3066347738170103,
+    "pValue": 0.0210751892737977,
+    "pValueGreater": 0.01053759463689885,
+    "deltaRel": 0.09999999999999995,
+    "ciRelLow": 0.010870112525621048,
+    "ciRelHigh": 0.18912988747437887
+  },
+  "welch": {
+    "control": {
+      "n": 50,
+      "sumY": 500,
+      "sumY2": 5441
+    },
+    "treatment": {
+      "n": 40,
+      "sumY": 460,
+      "sumY2": 5914
+    },
+    "meanControl": 10.0,
+    "varControl": 9.0,
+    "meanTreatment": 11.5,
+    "varTreatment": 16.0,
+    "deltaAbs": 1.5,
+    "df": 70.61606397469133,
+    "t": 1.9695964928958383,
+    "pValue": 0.052808202762229854,
+    "tCrit": 1.9941312521328145,
+    "ciLow": -0.018685115955580978,
+    "ciHigh": 3.0186851159555808,
+    "deltaRel": 0.15,
+    "ciRelLow": -0.006558065922643713,
+    "ciRelHigh": 0.3065580659226437
+  },
+  "ratio": {
+    "control": {
+      "n": 1000,
+      "sumNum": 2000,
+      "sumNum2": 6000,
+      "sumDen": 10000,
+      "sumDen2": 120000,
+      "sumNumDen": 24000
+    },
+    "treatment": {
+      "n": 1000,
+      "sumNum": 2300,
+      "sumNum2": 7000,
+      "sumDen": 10200,
+      "sumDen2": 125000,
+      "sumNumDen": 27000
+    },
+    "ratioControl": 0.2,
+    "varRatioControl": 1.2012012012012015e-5,
+    "ratioTreatment": 0.22549019607843138,
+    "varRatioTreatment": 1.1346005537456759e-5,
+    "deltaAbs": 0.025490196078431365,
+    "z": 5.274182896015152,
+    "pValue": 1.333488710564268e-7,
+    "ciLow": 0.016017664075353467,
+    "ciHigh": 0.03496272808150926
+  },
+  "cuped": {
+    "control": {
+      "n": 1000,
+      "sumY": 10000,
+      "sumY2": 125000,
+      "sumX": 9000,
+      "sumX2": 100000,
+      "sumXY": 105000
+    },
+    "treatment": {
+      "n": 1000,
+      "sumY": 10500,
+      "sumY2": 135000,
+      "sumX": 9100,
+      "sumX2": 102000,
+      "sumXY": 110000
+    },
+    "theta": 0.7716978662128552,
+    "meanXPooled": 9.05,
+    "adjMeanControl": 10.038584893310643,
+    "adjMeanTreatment": 10.461415106689358,
+    "adjVarControl": 13.177075426673019,
+    "adjVarTreatment": 13.889804151608413,
+    "deltaAbs": 0.42283021337871496,
+    "df": 1996.6155840318881,
+    "t": 2.570081626882921,
+    "pValue": 0.010239391328807357,
+    "ciLow": 0.10018105517873604,
+    "ciHigh": 0.7454793715786938,
+    "seAdjusted": 0.16452014945981977,
+    "seUnadjusted": 0.22315868748448894
+  },
+  "srm": [
+    {
+      "users": [10000, 10400],
+      "weightsBps": [5000, 5000],
+      "expected": [10200.0, 10200.0],
+      "chi2": 7.8431372549019605,
+      "df": 1,
+      "pValue": 0.005101399646004978,
+      "alert": false
+    },
+    {
+      "users": [10000, 10600],
+      "weightsBps": [5000, 5000],
+      "expected": [10300.0, 10300.0],
+      "chi2": 17.475728155339805,
+      "df": 1,
+      "pValue": 2.9099921115882665e-5,
+      "alert": true
+    },
+    {
+      "users": [5000, 5100, 9800],
+      "weightsBps": [2500, 2500, 5000],
+      "expected": [4975.0, 4975.0, 9950.0],
+      "chi2": 5.527638190954773,
+      "df": 2,
+      "pValue": 0.0630505120370446,
+      "alert": false
+    },
+    {
+      "users": [10000, 10000],
+      "weightsBps": [5000, 5000],
+      "expected": [10000.0, 10000.0],
+      "chi2": 0.0,
+      "df": 1,
+      "pValue": 1.0,
+      "alert": false
+    }
+  ],
+  "holm": [
+    {
+      "p": [0.01, 0.04, 0.03],
+      "adjusted": [0.03, 0.06, 0.06]
+    },
+    {
+      "p": [0.02],
+      "adjusted": [0.02]
+    },
+    {
+      "p": [0.3, 0.6],
+      "adjusted": [0.6, 0.6]
+    }
+  ],
+  "sampleSize": [
+    {
+      "case": "AC-5.1 abs",
+      "metric": "conversion",
+      "baseRate": 0.1,
+      "mde": {
+        "kind": "absolute",
+        "value": 0.01
+      },
+      "alpha": 0.05,
+      "power": 0.8,
+      "variants": 2,
+      "alphaPerComparison": 0.05,
+      "raw": 14748.045020841933,
+      "perVariant": 14749
+    },
+    {
+      "case": "relative 10%",
+      "metric": "conversion",
+      "baseRate": 0.1,
+      "mde": {
+        "kind": "relative",
+        "value": 0.1
+      },
+      "alpha": 0.05,
+      "power": 0.8,
+      "variants": 2,
+      "alphaPerComparison": 0.05,
+      "raw": 14748.045020841933,
+      "perVariant": 14749
+    },
+    {
+      "case": "AC-5.2 mean",
+      "metric": "mean",
+      "baseMean": 100,
+      "baseSd": 50,
+      "mde": {
+        "kind": "absolute",
+        "value": 5
+      },
+      "alpha": 0.05,
+      "power": 0.8,
+      "variants": 2,
+      "alphaPerComparison": 0.05,
+      "raw": 1569.7759468698173,
+      "perVariant": 1570
+    },
+    {
+      "case": "AC-5.3 3 variants",
+      "metric": "conversion",
+      "baseRate": 0.1,
+      "mde": {
+        "kind": "absolute",
+        "value": 0.01
+      },
+      "alpha": 0.05,
+      "power": 0.8,
+      "variants": 3,
+      "alphaPerComparison": 0.025,
+      "raw": 17859.96404422484,
+      "perVariant": 17860
+    },
+    {
+      "case": "alpha .01 power .9",
+      "metric": "conversion",
+      "baseRate": 0.05,
+      "mde": {
+        "kind": "relative",
+        "value": 0.2
+      },
+      "alpha": 0.01,
+      "power": 0.9,
+      "variants": 2,
+      "alphaPerComparison": 0.01,
+      "raw": 15459.683268849221,
+      "perVariant": 15460
+    }
+  ]
+}
