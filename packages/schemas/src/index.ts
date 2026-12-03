@@ -14,5 +14,6 @@ export * from './flag.js';
 export * from './metrics.js';
 export * from './orders.js';
 export * from './segment.js';
+export * from './stats.js';
 export * from './stream.js';
 export * from './user-context.js';
