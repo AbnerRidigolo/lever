@@ -147,7 +147,13 @@ export async function createExperiment(ctx: ServiceContext, where: ProjectRef, i
   }
 }
 
-async function loadForChange(tx: Transaction, projectId: string, experimentId: string) {
+/** Whether the experiment runs in at least one environment (the lock of AC-3.6 and 002/AC-4.3). */
+export function isRunningAnywhere(states: readonly { status: ExperimentStatus }[]): boolean {
+  return states.some((state) => state.status === 'running');
+}
+
+/** Loads an experiment with its environment states, locking the row for the transaction. */
+export async function loadForChange(tx: Transaction, projectId: string, experimentId: string) {
   // Locked so a concurrent start cannot slip past the "not running" checks below.
   const [experiment] = await tx
     .select()
@@ -207,7 +213,7 @@ export async function updateExperiment(
     const segmentId = await segmentIdOf(m.tx, m.access.projectId, data.segmentKey);
     const segmentChanged = segmentId !== experiment.segmentId;
 
-    if ((variantsChanged || segmentChanged) && states.some((state) => state.status === 'running')) {
+    if ((variantsChanged || segmentChanged) && isRunningAnywhere(states)) {
       throw new DomainError(
         'conflict',
         'Pause o experimento em todos os ambientes antes de alterar variantes, pesos ou segmento',
@@ -299,7 +305,7 @@ export async function deleteExperiment(
 ) {
   return runMutation(ctx, where, 'editor', async (m) => {
     const { experiment, states } = await loadForChange(m.tx, m.access.projectId, experimentId);
-    if (states.some((state) => state.status === 'running')) {
+    if (isRunningAnywhere(states)) {
       throw new DomainError('conflict', 'Pause o experimento antes de apagá-lo');
     }
     await m.tx.delete(experiments).where(eq(experiments.id, experimentId));

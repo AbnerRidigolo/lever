@@ -75,3 +75,53 @@ export function parseRuleValue(operator: SegmentCondition['operator'], raw: stri
 export function formatRuleValue(value: SegmentCondition['value']): string {
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
+
+/**
+ * Metric definition from a form: only the fields of the chosen type are sent, so a field left
+ * over from another type never reaches the schema (002/AC-4.1). Unknown values stay as typed,
+ * for `metricInputSchema` to reject.
+ */
+export function metricFromForm(form: FormData): unknown {
+  const type = text(form, 'type');
+  const base = {
+    key: text(form, 'key'),
+    name: text(form, 'name'),
+    type,
+    eventName: text(form, 'eventName'),
+    direction: text(form, 'direction'),
+  };
+  if (type === 'mean') return { ...base, valueProperty: text(form, 'valueProperty') };
+  if (type === 'ratio') {
+    return { ...base, denominatorEventName: text(form, 'denominatorEventName') };
+  }
+  return base;
+}
+
+/** Number from a text field: empty is null, anything unparsable is NaN for the schema to reject. */
+function optionalNumber(raw: string): number | null {
+  return raw.trim() === '' ? null : Number(raw.trim().replace(',', '.'));
+}
+
+/**
+ * Metrics of an experiment from a form: one `role:<metricKey>` select per catalog metric, where
+ * an empty value means the metric is not attached (002/AC-4.2).
+ */
+export function metricsFromForm(form: FormData): unknown {
+  const metrics: { metricKey: string; role: string }[] = [];
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith('role:') || typeof value !== 'string' || value === '') continue;
+    metrics.push({ metricKey: name.slice('role:'.length), role: value });
+  }
+  return { metrics };
+}
+
+/** Experiment plan from a form; absurd numbers reach `experimentPlanInputSchema` unchanged. */
+export function planFromForm(form: FormData): unknown {
+  const mde = optionalNumber(text(form, 'mde'));
+  return {
+    plannedSampleSize: optionalNumber(text(form, 'plannedSampleSize')),
+    mde: mde === null ? null : { kind: text(form, 'mdeKind'), value: mde },
+    alpha: optionalNumber(text(form, 'alpha')) ?? Number.NaN,
+    power: optionalNumber(text(form, 'power')) ?? Number.NaN,
+  };
+}
