@@ -96,3 +96,32 @@ export function metricFromForm(form: FormData): unknown {
   }
   return base;
 }
+
+/** Number from a text field: empty is null, anything unparsable is NaN for the schema to reject. */
+function optionalNumber(raw: string): number | null {
+  return raw.trim() === '' ? null : Number(raw.trim().replace(',', '.'));
+}
+
+/**
+ * Metrics of an experiment from a form: one `role:<metricKey>` select per catalog metric, where
+ * an empty value means the metric is not attached (002/AC-4.2).
+ */
+export function metricsFromForm(form: FormData): unknown {
+  const metrics: { metricKey: string; role: string }[] = [];
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith('role:') || typeof value !== 'string' || value === '') continue;
+    metrics.push({ metricKey: name.slice('role:'.length), role: value });
+  }
+  return { metrics };
+}
+
+/** Experiment plan from a form; absurd numbers reach `experimentPlanInputSchema` unchanged. */
+export function planFromForm(form: FormData): unknown {
+  const mde = optionalNumber(text(form, 'mde'));
+  return {
+    plannedSampleSize: optionalNumber(text(form, 'plannedSampleSize')),
+    mde: mde === null ? null : { kind: text(form, 'mdeKind'), value: mde },
+    alpha: optionalNumber(text(form, 'alpha')) ?? Number.NaN,
+    power: optionalNumber(text(form, 'power')) ?? Number.NaN,
+  };
+}

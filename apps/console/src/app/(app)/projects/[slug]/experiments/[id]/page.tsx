@@ -14,7 +14,12 @@ import { loadOrDeny, pageContext } from '@/server/action';
 import { listAuditEntries } from '@/server/audit';
 import { hasRole, requireRole } from '@/server/authz';
 import { canTransition, getExperiment } from '@/server/experiments';
+import { getExperimentSetup } from '@/server/experiment-metrics';
+import { listMetrics } from '@/server/metrics';
 import { listSegments } from '@/server/segments';
+
+import { MetricsSection } from './metrics-section';
+import { PlanSection } from './plan-section';
 
 const TRANSITION_LABELS = {
   draft: '',
@@ -30,12 +35,14 @@ export default async function ExperimentPage({
 }) {
   const { slug, id } = await params;
   const ctx = await pageContext();
-  const [access, experiment, segments, history] = await loadOrDeny(() =>
+  const [access, experiment, segments, history, setup, catalog] = await loadOrDeny(() =>
     Promise.all([
       requireRole(ctx, { slug }, 'viewer'),
       getExperiment(ctx, { slug }, id),
       listSegments(ctx, { slug }),
       listAuditEntries(ctx, { slug }, { resourceId: id }),
+      getExperimentSetup(ctx, { slug }, id),
+      listMetrics(ctx, { slug }),
     ]),
   );
   const canEdit = hasRole(access.role, 'editor');
@@ -135,6 +142,15 @@ export default async function ExperimentPage({
           </dl>
         )}
       </Card>
+
+      <MetricsSection
+        slug={slug}
+        experimentId={id}
+        setup={setup}
+        catalog={catalog}
+        canEdit={canEdit && !completed}
+      />
+      <PlanSection slug={slug} experimentId={id} setup={setup} canEdit={canEdit && !completed} />
 
       <Card title="Histórico">
         <History entries={history.entries} />
