@@ -1,7 +1,7 @@
 import type { ComparisonOptions, ComparisonResult, MeanStats } from '@lever/schemas';
 
 // RESERVED FOR THE AUTHOR (AGENTS.md): CUPED variance reduction (spec 002, 8.3).
-// Requirements: 002/AC-8.x, FR-009.
+// Requirements: 002/AC-8.1, AC-8.3, AC-8.4, FR-009.
 
 /** theta = cov(x, y) / var(x), with the variants pooled (aggregated sums) (D6.5). */
 export function cupedTheta(_variants: readonly MeanStats[]): number {

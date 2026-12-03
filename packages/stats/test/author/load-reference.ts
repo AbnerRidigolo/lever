@@ -86,6 +86,7 @@ export interface Reference {
   };
   cuped: CupedReference;
   cupedNoHistory: CupedReference;
+  cupedConversion: Omit<CupedReference, 'df' | 't'> & { z: number };
   srm: {
     users: number[];
     weightsBps: number[];

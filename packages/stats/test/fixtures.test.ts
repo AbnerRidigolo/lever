@@ -33,6 +33,7 @@ interface Reference {
   ratio: { control: Record<string, number>; treatment: Record<string, number> };
   cuped: { control: Required<MeanSide>; treatment: Required<MeanSide> };
   cupedNoHistory: { control: Required<MeanSide>; treatment: Required<MeanSide> };
+  cupedConversion: { control: Required<MeanSide>; treatment: Required<MeanSide> };
   srm: { users: number[]; weightsBps: number[] }[];
   sampleSize: SampleSizeCase[];
 }
@@ -70,7 +71,7 @@ const hasPython = python.status === 0;
 
 describe('reference fixtures', () => {
   it('every reference input parses with @lever/schemas', () => {
-    const { conversion, welch, ratio, cuped, cupedNoHistory } = reference;
+    const { conversion, welch, ratio, cuped, cupedNoHistory, cupedConversion } = reference;
 
     // A conversion outcome is 0 or 1, so sum(y^2) equals sum(y).
     for (const side of [conversion.control, conversion.treatment]) {
@@ -92,6 +93,8 @@ describe('reference fixtures', () => {
       cuped.treatment,
       cupedNoHistory.control,
       cupedNoHistory.treatment,
+      cupedConversion.control,
+      cupedConversion.treatment,
     ]) {
       const { sumX, sumX2, sumXY, ...rest } = side;
       expect(

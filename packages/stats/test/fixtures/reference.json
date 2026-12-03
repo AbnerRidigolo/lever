@@ -97,13 +97,13 @@
     "adjVarControl": 13.177075426673019,
     "adjVarTreatment": 13.889804151608413,
     "deltaAbs": 0.42283021337871496,
+    "seAdjusted": 0.16452014945981977,
+    "seUnadjusted": 0.22315868748448894,
     "df": 1996.6155840318881,
     "t": 2.570081626882921,
     "pValue": 0.010239391328807357,
     "ciLow": 0.10018105517873604,
-    "ciHigh": 0.7454793715786938,
-    "seAdjusted": 0.16452014945981977,
-    "seUnadjusted": 0.22315868748448894
+    "ciHigh": 0.7454793715786938
   },
   "cupedNoHistory": {
     "control": {
@@ -129,13 +129,44 @@
     "adjVarControl": 10.020409103110712,
     "adjVarTreatment": 10.020409103110712,
     "deltaAbs": 1.0,
+    "seAdjusted": 0.20020398700436226,
+    "seUnadjusted": 0.33984108038881894,
     "df": 998.0,
     "t": 4.994905520928566,
     "pValue": 6.9461420308224e-7,
     "ciLow": 0.6071309381140129,
-    "ciHigh": 1.3928690618859871,
-    "seAdjusted": 0.20020398700436226,
-    "seUnadjusted": 0.33984108038881894
+    "ciHigh": 1.3928690618859871
+  },
+  "cupedConversion": {
+    "control": {
+      "n": 1000,
+      "sumY": 400,
+      "sumY2": 400,
+      "sumX": 400,
+      "sumX2": 400,
+      "sumXY": 300
+    },
+    "treatment": {
+      "n": 1000,
+      "sumY": 445,
+      "sumY2": 445,
+      "sumX": 400,
+      "sumX2": 400,
+      "sumXY": 307
+    },
+    "theta": 0.5604166666666667,
+    "meanXPooled": 0.4,
+    "adjMeanControl": 0.4,
+    "adjMeanTreatment": 0.445,
+    "adjVarControl": 0.15861799299299298,
+    "adjVarTreatment": 0.17794148314981645,
+    "deltaAbs": 0.044999999999999984,
+    "seAdjusted": 0.018345557395260833,
+    "seUnadjusted": 0.022078552091621916,
+    "z": 2.4529099351118506,
+    "pValue": 0.014170581372356938,
+    "ciLow": 0.009043368228976313,
+    "ciHigh": 0.08095663177102366
   },
   "srm": [
     {

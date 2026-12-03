@@ -1,7 +1,7 @@
 import type { ComparisonOptions, ComparisonResult, RatioStats } from '@lever/schemas';
 
 // RESERVED FOR THE AUTHOR (AGENTS.md): ratio metrics by the delta method (spec 002, 8.3).
-// Requirements: 002/AC-6.1, AC-7.3, FR-009.
+// Requirements: 002/AC-6.1, Q7, FR-009.
 
 /**
  * R = sum(num) / sum(den); Var(R) = (s2_num / mu_d^2 - 2 mu_n s_nd / mu_d^3 + mu_n^2 s2_den /

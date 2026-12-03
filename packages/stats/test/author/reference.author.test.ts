@@ -22,7 +22,7 @@ import {
   srmInput,
 } from './load-reference.js';
 
-const { conversion, welch, ratio, cuped, cupedNoHistory } = reference;
+const { conversion, welch, ratio, cuped, cupedNoHistory, cupedConversion } = reference;
 
 describe('002 reference values: effect tests', () => {
   it('002/AC-6.1: conversion z test matches the reference effect, interval and p-value', () => {
@@ -146,6 +146,29 @@ describe('002 reference values: CUPED', () => {
   });
 });
 
+describe('002 reference values: CUPED on a conversion metric', () => {
+  // Interpretation D6.5, to confirm with the author: Wald z on the adjusted, unpooled variance.
+  const control = cupedStats(cupedConversion.control);
+  const treatment = cupedStats(cupedConversion.treatment);
+
+  it('002/AC-8.1: cuped on a conversion metric matches the reference', () => {
+    const theta = cupedTheta([control, treatment]);
+    expectClose(theta, cupedConversion.theta);
+
+    const result = cupedAdjust(control, treatment, theta, 'conversion');
+    expect(result.cuped).toBe(true);
+    expect(result.method).toBe('z_test_proportions');
+    expectClose(result.theta ?? Number.NaN, cupedConversion.theta);
+    expectClose(result.valueControl, cupedConversion.adjMeanControl);
+    expectClose(result.valueTreatment, cupedConversion.adjMeanTreatment);
+    expectClose(result.deltaAbs, cupedConversion.deltaAbs);
+    expectClose(result.statistic, cupedConversion.z);
+    expectClose(result.pValue, cupedConversion.pValue);
+    expectClose(result.ciLow, cupedConversion.ciLow);
+    expectClose(result.ciHigh, cupedConversion.ciHigh);
+  });
+});
+
 describe('002 reference values: SRM and Holm', () => {
   it('002/AC-7.1: srm chi-square matches the reference for two and three variants', () => {
     for (const row of reference.srm) {
@@ -255,5 +278,24 @@ describe('002 reference values: compareVariants', () => {
     );
     expect(ratioResult.method).toBe('delta_method');
     expectClose(ratioResult.pValue, ratio.pValue);
+  });
+
+  it('002/AC-8.1: compareVariants with cuped: true matches the cuped reference', () => {
+    const result = compareVariants('mean', cupedStats(cuped.control), cupedStats(cuped.treatment), {
+      cuped: true,
+    });
+    expect(result.cuped).toBe(true);
+    expectClose(result.pValue, cuped.pValue);
+    expectClose(result.deltaAbs, cuped.deltaAbs);
+
+    // A theta computed by the caller (pooled across all variants) is used as given.
+    const withTheta = compareVariants(
+      'mean',
+      cupedStats(cuped.control),
+      cupedStats(cuped.treatment),
+      { cuped: true, theta: cuped.theta },
+    );
+    expectClose(withTheta.theta ?? Number.NaN, cuped.theta);
+    expectClose(withTheta.pValue, cuped.pValue);
   });
 });

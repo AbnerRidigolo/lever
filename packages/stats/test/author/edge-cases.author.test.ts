@@ -37,9 +37,9 @@ describe('002 edge cases', () => {
     const flat = meanStats({ n: 10, sumY: 50, sumY2: 250 });
     expectInputError(() => welchTTest(flat, flat), 'zero_variance');
 
-    // Nobody converts in either variant.
-    const none = conversionStats({ n: 1000, sumY: 0 });
-    expectInputError(() => proportionsZTest(none, none), 'zero_variance');
+    // Everyone converts in both variants: the control mean is 1, so only zero_variance applies.
+    const all = conversionStats({ n: 1000, sumY: 1000 });
+    expectInputError(() => proportionsZTest(all, all), 'zero_variance');
 
     // Numerator and denominator are constants per user.
     const constantRatio = ratioStats({

@@ -91,7 +91,7 @@ out['ratio']=dict(control=rc,treatment=rt,ratioControl=R1,varRatioControl=V1,rat
 # adjusted mean_k = mean Y_k - theta (mean X_k - mean X pooled)
 # adjusted variance_k = var Y_k - 2 theta cov_k + theta^2 var X_k
 # then Welch on the adjusted moments (A_k = adjVar_k/n_k; df Welch-Satterthwaite; t CI)
-def cuped_case(cc,ct):
+def cuped_case(cc,ct,metric='mean'):
     def cm(s):
         n=s['n'];my=s['sumY']/n;mx=s['sumX']/n
         return n,my,mx,(s['sumY2']-n*my*my)/(n-1),(s['sumX2']-n*mx*mx)/(n-1),(s['sumXY']-n*mx*my)/(n-1)
@@ -103,12 +103,18 @@ def cuped_case(cc,ct):
     res={}
     for name,s in (('control',cc),('treatment',ct)):
         n,my,mx,vy,vx,cxy=cm(s)
-        assert 0.5<cxy/math.sqrt(vx*vy)<0.95  # strong correlation in both arms
+        assert 0.5<cxy/math.sqrt(vx*vy)<0.95 if metric=='mean' else 0.3<cxy/math.sqrt(vx*vy)<0.95  # strong correlation in both arms
         res[name]=(n,my-theta*(mx-mxp),vy-2*theta*cxy+theta**2*vx,vy)
     (n1,a1,va1,vy1),(n2,a2,va2,vy2)=res['control'],res['treatment']
-    A,B=va1/n1,va2/n2; se=math.sqrt(A+B); df=(A+B)**2/(A*A/(n1-1)+B*B/(n2-1)); ts=(a2-a1)/se; q=t_ppf(0.975,df)
+    A,B=va1/n1,va2/n2; se=math.sqrt(A+B)
     seu=math.sqrt(vy1/n1+vy2/n2)  # unadjusted SE, for the variance-reduction comparison
-    return dict(control=cc,treatment=ct,theta=theta,meanXPooled=mxp,adjMeanControl=a1,adjMeanTreatment=a2,adjVarControl=va1,adjVarTreatment=va2,deltaAbs=a2-a1,df=df,t=ts,pValue=t_sf2(abs(ts),df),ciLow=a2-a1-q*se,ciHigh=a2-a1+q*se,seAdjusted=se,seUnadjusted=seu)
+    base=dict(control=cc,treatment=ct,theta=theta,meanXPooled=mxp,adjMeanControl=a1,adjMeanTreatment=a2,adjVarControl=va1,adjVarTreatment=va2,deltaAbs=a2-a1,seAdjusted=se,seUnadjusted=seu)
+    if metric=='conversion':
+        # Wald z on the adjusted, unpooled variance (interpretation D6.5, to confirm): p = 2 (1 - Phi(|z|))
+        zs=(a2-a1)/se
+        return dict(base,z=zs,pValue=2*(1-N.cdf(abs(zs))),ciLow=a2-a1-z*se,ciHigh=a2-a1+z*se)
+    df=(A+B)**2/(A*A/(n1-1)+B*B/(n2-1)); ts=(a2-a1)/se; q=t_ppf(0.975,df)
+    return dict(base,df=df,t=ts,pValue=t_sf2(abs(ts),df),ciLow=a2-a1-q*se,ciHigh=a2-a1+q*se)
 cc=dict(n=1000,sumY=10000,sumY2=125000,sumX=9000,sumX2=100000,sumXY=105000)
 ct=dict(n=1000,sumY=10500,sumY2=135000,sumX=9100,sumX2=102000,sumXY=110000)
 out['cuped']=cuped_case(cc,ct)
@@ -124,12 +130,28 @@ def arm(offset):
     return dict(n=n,sumY=sy,sumY2=sy2,sumX=sx,sumX2=sx2,sumXY=sxy)
 out['cupedNoHistory']=cuped_case(arm(0),arm(1))
 
+# --- E3. CUPED on a conversion metric (002/AC-8.1, interpretation D6.5 to confirm) ---
+# y and x are 0/1 (x = converted in the pre-period), so sumY2 = sumY and sumX2 = sumX.
+# theta and adjusted moments as in E; the test is a Wald z on the adjusted, unpooled variance:
+#   z = (a_t - a_c) / sqrt(adjVar_c/n_c + adjVar_t/n_t); p = 2 (1 - Phi(|z|)); CI = delta +- z_{.975} SE
+# deterministic integer data, no RNG: x_i = 1 when i % 5 < 2; y_i depends on x_i and i
+def conv_arm(treated):
+    n=1000; sx=sy=sxy=0
+    for i in range(n):
+        x=1 if i%5<2 else 0
+        y=1 if ((x and (7*i)%10<6) or (not x and (7*i)%10<2)) else 0
+        if treated and i%13==0: y=1
+        sx+=x; sy+=y; sxy+=x*y
+    return dict(n=n,sumY=sy,sumY2=sy,sumX=sx,sumX2=sx,sumXY=sxy)
+out['cupedConversion']=cuped_case(conv_arm(False),conv_arm(True),'conversion')
+
 # --- F. SRM, chi-square goodness of fit ---
 # expected_i = total * w_i / sum(w); chi2 = sum (obs - exp)^2 / exp; df = k - 1
 # df 1: p = 2 (1 - Phi(sqrt(chi2))); df 2: p = exp(-chi2/2); alert when p < 0.001
 def srm(users,w):
     T=sum(users); e=[T*x/sum(w) for x in w]; chi=sum((o-x)**2/x for o,x in zip(users,e)); k=len(users)-1
-    p=2*(1-N.cdf(math.sqrt(chi))) if k==1 else (math.exp(-chi/2) if k==2 else None)
+    if k>2: raise ValueError('srm: df=%d > 2 needs the chi-square survival function, which is not implemented here' % k)
+    p=2*(1-N.cdf(math.sqrt(chi))) if k==1 else math.exp(-chi/2)
     return dict(users=users,weightsBps=w,expected=e,chi2=chi,df=k,pValue=p,alert=p<0.001)
 out['srm']=[srm([10000,10400],[5000,5000]),srm([10000,10600],[5000,5000]),srm([5000,5100,9800],[2500,2500,5000]),srm([10000,10000],[5000,5000])]
 

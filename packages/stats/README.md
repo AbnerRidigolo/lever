@@ -8,16 +8,16 @@ Estatística de experimentos (`@lever/stats`), seção 8 da spec 002: teste z de
 
 ```bash
 pnpm --filter @lever/stats test          # suíte normal (contratos, exports e fixtures): 4 testes, verdes
-pnpm --filter @lever/stats test:author   # testes que exigem a implementação: 27 testes
+pnpm --filter @lever/stats test:author   # testes que exigem a implementação: 29 testes
 ```
 
-São 27 testes em `test/author/`, escritos a partir da spec e fora do `pnpm test` até a implementação existir:
+São 29 testes em `test/author/`, escritos a partir da spec e fora do `pnpm test` até a implementação existir:
 
-- `reference.author.test.ts` (17): valores de referência, AC-5.1 a 5.5, AC-6.1, AC-6.2, AC-6.4, AC-7.1, AC-7.3, AC-8.1, AC-8.3, AC-8.4 e o roteamento de `compareVariants`. Tolerância relativa de 1e-6 (seção 8.6); o tamanho de amostra exige o inteiro exato.
+- `reference.author.test.ts` (19): valores de referência, AC-5.1 a 5.5, AC-6.1, AC-6.2, AC-6.4, AC-7.1, AC-7.3, AC-8.1 (média e conversão), AC-8.3, AC-8.4 e o roteamento de `compareVariants` (inclusive `cuped: true`). Tolerância relativa de 1e-6 (seção 8.6); o tamanho de amostra exige o inteiro exato.
 - `edge-cases.author.test.ts` (6): `n < 2`, variância zero, média do controle zero, denominador zero e p-valor fora de [0, 1] exigem `StatsInputError` com o `code`, nunca `NaN`.
 - `simulation.author.test.ts` (4): simulações com semente fixa, AC-9.2 a 9.4 e CUPED (seção 8.6). O gerador (`simulate.ts`) só produz dados.
 
-Hoje todos os 27 falham, e só com `not implemented`. Quando todos passarem, mova `test/author/` para a suíte principal (`vitest.config.ts`).
+Hoje todos os 29 falham, e só com `not implemented`. Quando todos passarem, mova `test/author/` para a suíte principal (`vitest.config.ts`).
 
 ## Interpretações para confirmar (D6)
 
@@ -32,6 +32,26 @@ A seção 8.3 está "a confirmar pelo autor", então os testes fixam estas escol
 7. SRM: esperado = total × peso / 10.000; gl = k - 1.
 8. Holm: máximo acumulado de `min(1, (m - j + 1) p_(j))`, na ordem da entrada.
 9. Códigos de erro: denominador zero na razão é `invalid_input`; `n < 2` (ou `n = 0` na conversão) é `insufficient_data`.
+10. CUPED em conversão (`cupedConversion` nas fixtures): z de Wald sobre a variância ajustada, sem combinar. Em conferência com o autor (pergunta 1).
+
+### Precedência dos erros
+
+Quando mais de um código se aplica à mesma entrada, vale esta ordem (os testes de borda dependem dela):
+
+`insufficient_data` > `invalid_input` > `zero_variance` > `zero_control_mean`
+
+Exemplos: `n = 1` com somas de n = 1.000 é `insufficient_data` (e também incoerente); `n = 0` é `insufficient_data` (e também tem média do controle 0/0).
+
+### `compareVariants` e o θ (D3)
+
+`options` aceita `cuped?: boolean` e `theta?: number`. Com 3 ou mais variantes, o `analysis` calcula `cupedTheta(todasAsVariantes)` e passa o `theta`, para que todas as comparações com o controle usem o mesmo θ (seção 8.3, D6.5). Sem `theta`, só dá para combinar o par recebido. `cupedAdjust` já recebe `theta` como parâmetro. A política final continua sendo do autor, e a assinatura pode mudar antes de o `analysis` consumi-la.
+
+### Pendências para o autor
+
+Itens da revisão final deixados em aberto de propósito:
+
+- **M5.** `generate.py` calcula as caudas como `1 - N.cdf` (linhas de p-valor das seções A, C, E3 e F). A precisão basta para os casos atuais (cerca de 1e-9 relativo) e se perderia abaixo de p ≈ 1e-10. Se precisar, use `math.erfc(abs(z) / math.sqrt(2))` (bicaudal) e `0.5 * math.erfc(z / math.sqrt(2))` (unicaudal).
+- **M6.** `sampleSizeResultSchema` (`packages/schemas/src/stats.ts`) tem limites frouxos: `total` e `alphaPerComparison` sem teto. Sugestão: `total: z.int().min(2)` e `alphaPerComparison: z.number().gt(0).lt(1)`. Mexe em schema compartilhado, então fica para uma tarefa explícita.
 
 ## Fixtures
 

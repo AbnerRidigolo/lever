@@ -1,7 +1,7 @@
 import type { ComparisonOptions, ComparisonResult, MeanStats } from '@lever/schemas';
 
 // RESERVED FOR THE AUTHOR (AGENTS.md): Welch t test (spec 002, 8.3).
-// Requirements: 002/AC-6.1, AC-7.3, FR-009.
+// Requirements: 002/AC-6.1, AC-9.3, FR-009.
 
 /**
  * Welch t test with Welch-Satterthwaite degrees of freedom and a t-quantile interval. Sample
