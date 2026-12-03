@@ -72,7 +72,7 @@ export const experimentPlanInputSchema = experimentPlanSchema.superRefine((plan,
 export type ExperimentPlanInput = z.infer<typeof experimentPlanInputSchema>;
 
 export const resultsQuerySchema = z.object({
-  env: z.string().default('production'),
-  adjust: z.enum(['cuped', 'none']).default('cuped'),
+  env: z.string().catch('production'),
+  adjust: z.enum(['cuped', 'none']).catch('cuped'),
 });
 export type ResultsQuery = z.infer<typeof resultsQuerySchema>;

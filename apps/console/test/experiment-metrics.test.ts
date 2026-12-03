@@ -119,6 +119,40 @@ describe('experiment metrics', () => {
     expect(setup.plan.plannedSampleSize).toBeNull();
   });
 
+  it('002/AC-4.3: metrics and plan cannot change on a completed experiment', async () => {
+    const experiment = await create();
+    await setExperimentMetrics(project.admin, ref, experiment.id, {
+      metrics: [entry(0, 'primary')],
+    });
+    await transitionExperiment(project.admin, ref, experiment.id, {
+      environment: 'production',
+      to: 'running',
+    });
+    await transitionExperiment(project.admin, ref, experiment.id, {
+      environment: 'production',
+      to: 'completed',
+    });
+    expect((await getExperimentSetup(project.admin, ref, experiment.id)).locked).toBe(false);
+    await expectCode(
+      setExperimentMetrics(project.admin, ref, experiment.id, {
+        metrics: [entry(1, 'primary')],
+      }),
+      'conflict',
+    );
+    await expectCode(
+      setExperimentPlan(project.admin, ref, experiment.id, {
+        plannedSampleSize: 100,
+        mde: null,
+        alpha: 0.05,
+        power: 0.8,
+      }),
+      'conflict',
+    );
+    const setup = await getExperimentSetup(project.admin, ref, experiment.id);
+    expect(setup.metrics.map((row) => row.metric.key)).toEqual(['m0']);
+    expect(setup.plan.plannedSampleSize).toBeNull();
+  });
+
   it('002/AC-4.3: changes are allowed again when paused', async () => {
     const experiment = await create();
     await setExperimentMetrics(project.admin, ref, experiment.id, {

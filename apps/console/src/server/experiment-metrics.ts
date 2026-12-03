@@ -71,7 +71,14 @@ export async function getExperimentSetup(
   };
 }
 
-function assertUnlocked(states: readonly { status: ExperimentStatus }[]) {
+function assertUnlocked(
+  experiment: { status: ExperimentStatus },
+  states: readonly { status: ExperimentStatus }[],
+) {
+  // A finished experiment keeps the definitions its results were read with.
+  if (experiment.status === 'completed') {
+    throw new DomainError('conflict', 'Um experimento concluído não pode ser alterado');
+  }
   if (isRunningAnywhere(states)) {
     throw new DomainError(
       'conflict',
@@ -89,8 +96,8 @@ export async function setExperimentMetrics(
 ) {
   const data = experimentMetricsInputSchema.parse(input);
   return runMutation(ctx, where, 'editor', async (m) => {
-    const { states } = await loadForChange(m.tx, m.access.projectId, experimentId);
-    assertUnlocked(states);
+    const { experiment, states } = await loadForChange(m.tx, m.access.projectId, experimentId);
+    assertUnlocked(experiment, states);
 
     const keys = data.metrics.map((entry) => entry.metricKey);
     const found =
@@ -147,7 +154,7 @@ export async function setExperimentPlan(
   const plan = experimentPlanInputSchema.parse(input);
   return runMutation(ctx, where, 'editor', async (m) => {
     const { experiment, states } = await loadForChange(m.tx, m.access.projectId, experimentId);
-    assertUnlocked(states);
+    assertUnlocked(experiment, states);
 
     await m.tx
       .update(experiments)

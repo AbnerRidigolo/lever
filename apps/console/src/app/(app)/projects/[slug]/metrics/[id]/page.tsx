@@ -1,11 +1,8 @@
 import { deleteMetricAction, updateMetricAction } from '@/app/actions/metrics';
 import { ActionForm, SubmitButton } from '@/components/action-form';
 import { History } from '@/components/history';
-import {
-  METRIC_DIRECTION_LABELS,
-  METRIC_TYPE_LABELS,
-  MetricFields,
-} from '@/components/metric-fields';
+import { MetricFields } from '@/components/metric-fields';
+import { METRIC_DIRECTION_LABELS, METRIC_TYPE_LABELS } from '@/lib/metric-labels';
 import { Card, PageTitle } from '@/components/ui';
 import { loadOrDeny, pageContext } from '@/server/action';
 import { listAuditEntries } from '@/server/audit';
@@ -68,7 +65,10 @@ export default async function MetricPage({
         <History entries={history.entries} />
       </Card>
       {canEdit ? (
-        <ActionForm action={deleteMetricAction.bind(null, slug, id)}>
+        <ActionForm
+          action={deleteMetricAction.bind(null, slug, id)}
+          confirm={`Apagar a métrica ${metric.key}? Esta ação não pode ser desfeita.`}
+        >
           <div>
             <SubmitButton variant="danger">Apagar métrica</SubmitButton>
           </div>
