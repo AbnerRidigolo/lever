@@ -1,4 +1,5 @@
 import { EXPERIMENT_STATUSES } from '@lever/schemas';
+import Link from 'next/link';
 
 import {
   deleteExperimentAction,
@@ -56,6 +57,12 @@ export default async function ExperimentPage({
         <Badge tone={experiment.status === 'running' ? 'green' : 'neutral'}>
           {experiment.status}
         </Badge>
+        <Link
+          className="ml-auto text-sm underline"
+          href={`/projects/${slug}/experiments/${id}/results`}
+        >
+          Resultados
+        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
