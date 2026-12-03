@@ -75,3 +75,24 @@ export function parseRuleValue(operator: SegmentCondition['operator'], raw: stri
 export function formatRuleValue(value: SegmentCondition['value']): string {
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
+
+/**
+ * Metric definition from a form: only the fields of the chosen type are sent, so a field left
+ * over from another type never reaches the schema (002/AC-4.1). Unknown values stay as typed,
+ * for `metricInputSchema` to reject.
+ */
+export function metricFromForm(form: FormData): unknown {
+  const type = text(form, 'type');
+  const base = {
+    key: text(form, 'key'),
+    name: text(form, 'name'),
+    type,
+    eventName: text(form, 'eventName'),
+    direction: text(form, 'direction'),
+  };
+  if (type === 'mean') return { ...base, valueProperty: text(form, 'valueProperty') };
+  if (type === 'ratio') {
+    return { ...base, denominatorEventName: text(form, 'denominatorEventName') };
+  }
+  return base;
+}

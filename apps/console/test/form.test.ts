@@ -1,9 +1,10 @@
-import { segmentConditionSchema } from '@lever/schemas';
+import { metricInputSchema, segmentConditionSchema } from '@lever/schemas';
 import { describe, expect, it } from 'vitest';
 
 import {
   bpsToPercent,
   formatRuleValue,
+  metricFromForm,
   parseFlagValue,
   parseRuleValue,
   percentToBps,
@@ -51,5 +52,46 @@ describe('form parsing', () => {
   it('formats a rule value for editing', () => {
     expect(formatRuleValue(['a', 'b'])).toBe('a, b');
     expect(formatRuleValue(18)).toBe('18');
+  });
+
+  it('002/AC-4.1: sends only the fields of the chosen metric type', () => {
+    const form = (fields: Record<string, string>) => {
+      const data = new FormData();
+      for (const [name, value] of Object.entries({
+        key: 'm',
+        name: 'M',
+        eventName: 'order_completed',
+        direction: 'increase',
+        valueProperty: 'total',
+        denominatorEventName: 'session_started',
+        ...fields,
+      })) {
+        data.set(name, value);
+      }
+      return data;
+    };
+
+    const conversion = metricFromForm(form({ type: 'conversion' }));
+    expect(conversion).not.toHaveProperty('valueProperty');
+    expect(conversion).not.toHaveProperty('denominatorEventName');
+    expect(metricInputSchema.safeParse(conversion).success).toBe(true);
+
+    const mean = metricFromForm(form({ type: 'mean' }));
+    expect(mean).toHaveProperty('valueProperty', 'total');
+    expect(mean).not.toHaveProperty('denominatorEventName');
+    expect(metricInputSchema.safeParse(mean).success).toBe(true);
+
+    const ratio = metricFromForm(form({ type: 'ratio' }));
+    expect(ratio).toHaveProperty('denominatorEventName', 'session_started');
+    expect(ratio).not.toHaveProperty('valueProperty');
+    expect(metricInputSchema.safeParse(ratio).success).toBe(true);
+
+    expect(
+      metricInputSchema.safeParse(metricFromForm(form({ type: 'mean', valueProperty: '' })))
+        .success,
+    ).toBe(false);
+    expect(metricInputSchema.safeParse(metricFromForm(form({ type: 'bogus' }))).success).toBe(
+      false,
+    );
   });
 });
