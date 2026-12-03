@@ -80,7 +80,9 @@ test('AC-3.1, AC-3.6: creates an experiment and blocks weight changes while it r
   await expect(page.getByRole('heading', { name: 'hero-copy' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Iniciar em development' }).click();
-  await expect(page.getByRole('note')).toContainText('em execução');
+  await expect(
+    page.getByRole('note').filter({ hasText: 'variantes, pesos ou segmento' }),
+  ).toContainText('em execução');
   await expect(page.getByLabel('Peso da variante 1 (%)')).toBeDisabled();
 
   await page.getByRole('button', { name: 'Pausar em development' }).click();
