@@ -105,6 +105,38 @@
     "seAdjusted": 0.16452014945981977,
     "seUnadjusted": 0.22315868748448894
   },
+  "cupedNoHistory": {
+    "control": {
+      "n": 500,
+      "sumY": 4883,
+      "sumY2": 62095,
+      "sumX": 1195,
+      "sumX2": 5167,
+      "sumXY": 16333
+    },
+    "treatment": {
+      "n": 500,
+      "sumY": 5383,
+      "sumY2": 72361,
+      "sumX": 1195,
+      "sumX2": 5167,
+      "sumXY": 17528
+    },
+    "theta": 2.0176247863432786,
+    "meanXPooled": 2.39,
+    "adjMeanControl": 9.766,
+    "adjMeanTreatment": 10.766,
+    "adjVarControl": 10.020409103110712,
+    "adjVarTreatment": 10.020409103110712,
+    "deltaAbs": 1.0,
+    "df": 998.0,
+    "t": 4.994905520928566,
+    "pValue": 6.9461420308224e-7,
+    "ciLow": 0.6071309381140129,
+    "ciHigh": 1.3928690618859871,
+    "seAdjusted": 0.20020398700436226,
+    "seUnadjusted": 0.33984108038881894
+  },
   "srm": [
     {
       "users": [10000, 10400],
@@ -160,7 +192,7 @@
   "sampleSize": [
     {
       "case": "AC-5.1 abs",
-      "metric": "conversion",
+      "metricType": "conversion",
       "baseRate": 0.1,
       "mde": {
         "kind": "absolute",
@@ -175,7 +207,7 @@
     },
     {
       "case": "relative 10%",
-      "metric": "conversion",
+      "metricType": "conversion",
       "baseRate": 0.1,
       "mde": {
         "kind": "relative",
@@ -190,7 +222,7 @@
     },
     {
       "case": "AC-5.2 mean",
-      "metric": "mean",
+      "metricType": "mean",
       "baseMean": 100,
       "baseSd": 50,
       "mde": {
@@ -206,7 +238,7 @@
     },
     {
       "case": "AC-5.3 3 variants",
-      "metric": "conversion",
+      "metricType": "conversion",
       "baseRate": 0.1,
       "mde": {
         "kind": "absolute",
@@ -221,7 +253,7 @@
     },
     {
       "case": "alpha .01 power .9",
-      "metric": "conversion",
+      "metricType": "conversion",
       "baseRate": 0.05,
       "mde": {
         "kind": "relative",

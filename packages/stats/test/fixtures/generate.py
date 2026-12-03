@@ -91,25 +91,38 @@ out['ratio']=dict(control=rc,treatment=rt,ratioControl=R1,varRatioControl=V1,rat
 # adjusted mean_k = mean Y_k - theta (mean X_k - mean X pooled)
 # adjusted variance_k = var Y_k - 2 theta cov_k + theta^2 var X_k
 # then Welch on the adjusted moments (A_k = adjVar_k/n_k; df Welch-Satterthwaite; t CI)
+def cuped_case(cc,ct):
+    def cm(s):
+        n=s['n'];my=s['sumY']/n;mx=s['sumX']/n
+        return n,my,mx,(s['sumY2']-n*my*my)/(n-1),(s['sumX2']-n*mx*mx)/(n-1),(s['sumXY']-n*mx*my)/(n-1)
+    N_=cc['n']+ct['n']
+    ty={k:cc[k]+ct[k] for k in cc if k!='n'}
+    myp=ty['sumY']/N_; mxp=ty['sumX']/N_
+    covp=(ty['sumXY']-N_*mxp*myp)/(N_-1); varxp=(ty['sumX2']-N_*mxp*mxp)/(N_-1)
+    theta=covp/varxp
+    res={}
+    for name,s in (('control',cc),('treatment',ct)):
+        n,my,mx,vy,vx,cxy=cm(s)
+        assert 0.5<cxy/math.sqrt(vx*vy)<0.95  # strong correlation in both arms
+        res[name]=(n,my-theta*(mx-mxp),vy-2*theta*cxy+theta**2*vx,vy)
+    (n1,a1,va1,vy1),(n2,a2,va2,vy2)=res['control'],res['treatment']
+    A,B=va1/n1,va2/n2; se=math.sqrt(A+B); df=(A+B)**2/(A*A/(n1-1)+B*B/(n2-1)); ts=(a2-a1)/se; q=t_ppf(0.975,df)
+    seu=math.sqrt(vy1/n1+vy2/n2)  # unadjusted SE, for the variance-reduction comparison
+    return dict(control=cc,treatment=ct,theta=theta,meanXPooled=mxp,adjMeanControl=a1,adjMeanTreatment=a2,adjVarControl=va1,adjVarTreatment=va2,deltaAbs=a2-a1,df=df,t=ts,pValue=t_sf2(abs(ts),df),ciLow=a2-a1-q*se,ciHigh=a2-a1+q*se,seAdjusted=se,seUnadjusted=seu)
 cc=dict(n=1000,sumY=10000,sumY2=125000,sumX=9000,sumX2=100000,sumXY=105000)
 ct=dict(n=1000,sumY=10500,sumY2=135000,sumX=9100,sumX2=102000,sumXY=110000)
-def cm(s):
-    n=s['n'];my=s['sumY']/n;mx=s['sumX']/n
-    return n,my,mx,(s['sumY2']-n*my*my)/(n-1),(s['sumX2']-n*mx*mx)/(n-1),(s['sumXY']-n*mx*my)/(n-1)
-N_=cc['n']+ct['n']
-ty={k:cc[k]+ct[k] for k in cc if k!='n'}
-myp=ty['sumY']/N_; mxp=ty['sumX']/N_
-covp=(ty['sumXY']-N_*mxp*myp)/(N_-1); varxp=(ty['sumX2']-N_*mxp*mxp)/(N_-1)
-theta=covp/varxp
-res={}
-for name,s in (('control',cc),('treatment',ct)):
-    n,my,mx,vy,vx,cxy=cm(s)
-    assert 0.6<cxy/math.sqrt(vx*vy)<0.75  # correlation about 0.68 in both arms
-    res[name]=(n,my-theta*(mx-mxp),vy-2*theta*cxy+theta**2*vx,vy)
-(n1,a1,va1,vy1),(n2,a2,va2,vy2)=res['control'],res['treatment']
-A,B=va1/n1,va2/n2; se=math.sqrt(A+B); df=(A+B)**2/(A*A/(n1-1)+B*B/(n2-1)); ts=(a2-a1)/se; q=t_ppf(0.975,df)
-seu=math.sqrt(vy1/n1+vy2/n2)  # unadjusted SE, for the variance-reduction comparison
-out['cuped']=dict(control=cc,treatment=ct,theta=theta,meanXPooled=mxp,adjMeanControl=a1,adjMeanTreatment=a2,adjVarControl=va1,adjVarTreatment=va2,deltaAbs=a2-a1,df=df,t=ts,pValue=t_sf2(abs(ts),df),ciLow=a2-a1-q*se,ciHigh=a2-a1+q*se,seAdjusted=se,seUnadjusted=seu)
+out['cuped']=cuped_case(cc,ct)
+
+# --- E2. CUPED when some users have no history (002/AC-8.4): x = 0 for them, and they stay in n ---
+# deterministic integer data, no RNG: x_i = i % 7 (0 when i % 5 == 0), y_i = 2 x_i + (37 i % 11) (+1 in treatment)
+def arm(offset):
+    n=500; sx=sx2=sy=sy2=sxy=0
+    for i in range(n):
+        x=0 if i%5==0 else i%7
+        y=2*x+(37*i%11)+offset
+        sx+=x; sx2+=x*x; sy+=y; sy2+=y*y; sxy+=x*y
+    return dict(n=n,sumY=sy,sumY2=sy2,sumX=sx,sumX2=sx2,sumXY=sxy)
+out['cupedNoHistory']=cuped_case(arm(0),arm(1))
 
 # --- F. SRM, chi-square goodness of fit ---
 # expected_i = total * w_i / sum(w); chi2 = sum (obs - exp)^2 / exp; df = k - 1
@@ -139,10 +152,10 @@ def ssc(p,mde,alpha=0.05,power=0.8,k=1):
 def ssm(sd,mde,alpha=0.05,power=0.8,k=1):
     za=N.inv_cdf(1-alpha/(2*k)); zb=N.inv_cdf(power); raw=2*(za+zb)**2*sd**2/mde**2; return raw,math.ceil(raw)
 out['sampleSize']=[
- dict(case='AC-5.1 abs',metric='conversion',baseRate=0.10,mde=dict(kind='absolute',value=0.01),alpha=0.05,power=0.8,variants=2,alphaPerComparison=0.05,raw=ssc(0.10,0.01)[0],perVariant=ssc(0.10,0.01)[1]),
- dict(case='relative 10%',metric='conversion',baseRate=0.10,mde=dict(kind='relative',value=0.10),alpha=0.05,power=0.8,variants=2,alphaPerComparison=0.05,raw=ssc(0.10,0.01)[0],perVariant=ssc(0.10,0.01)[1]),
- dict(case='AC-5.2 mean',metric='mean',baseMean=100,baseSd=50,mde=dict(kind='absolute',value=5),alpha=0.05,power=0.8,variants=2,alphaPerComparison=0.05,raw=ssm(50,5)[0],perVariant=ssm(50,5)[1]),
- dict(case='AC-5.3 3 variants',metric='conversion',baseRate=0.10,mde=dict(kind='absolute',value=0.01),alpha=0.05,power=0.8,variants=3,alphaPerComparison=0.025,raw=ssc(0.10,0.01,k=2)[0],perVariant=ssc(0.10,0.01,k=2)[1]),
- dict(case='alpha .01 power .9',metric='conversion',baseRate=0.05,mde=dict(kind='relative',value=0.20),alpha=0.01,power=0.9,variants=2,alphaPerComparison=0.01,raw=ssc(0.05,0.01,0.01,0.9)[0],perVariant=ssc(0.05,0.01,0.01,0.9)[1]),
+ dict(case='AC-5.1 abs',metricType='conversion',baseRate=0.10,mde=dict(kind='absolute',value=0.01),alpha=0.05,power=0.8,variants=2,alphaPerComparison=0.05,raw=ssc(0.10,0.01)[0],perVariant=ssc(0.10,0.01)[1]),
+ dict(case='relative 10%',metricType='conversion',baseRate=0.10,mde=dict(kind='relative',value=0.10),alpha=0.05,power=0.8,variants=2,alphaPerComparison=0.05,raw=ssc(0.10,0.01)[0],perVariant=ssc(0.10,0.01)[1]),
+ dict(case='AC-5.2 mean',metricType='mean',baseMean=100,baseSd=50,mde=dict(kind='absolute',value=5),alpha=0.05,power=0.8,variants=2,alphaPerComparison=0.05,raw=ssm(50,5)[0],perVariant=ssm(50,5)[1]),
+ dict(case='AC-5.3 3 variants',metricType='conversion',baseRate=0.10,mde=dict(kind='absolute',value=0.01),alpha=0.05,power=0.8,variants=3,alphaPerComparison=0.025,raw=ssc(0.10,0.01,k=2)[0],perVariant=ssc(0.10,0.01,k=2)[1]),
+ dict(case='alpha .01 power .9',metricType='conversion',baseRate=0.05,mde=dict(kind='relative',value=0.20),alpha=0.01,power=0.9,variants=2,alphaPerComparison=0.01,raw=ssc(0.05,0.01,0.01,0.9)[0],perVariant=ssc(0.05,0.01,0.01,0.9)[1]),
 ]
 print(json.dumps(out,indent=1))
