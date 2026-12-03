@@ -1,4 +1,4 @@
-import { auditLog, experimentMetrics } from '@lever/db';
+import { auditLog, experimentEnvironments, experimentMetrics, experiments } from '@lever/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
@@ -247,5 +247,62 @@ describe('metric catalog', () => {
       });
       expect([updated.key, updated.name]).toEqual(['editable-renamed', 'New name']);
     });
+  });
+
+  it('002/AC-4.3: a definition change waits for a concurrent experiment start', async () => {
+    const metric = await createMetric(project.admin, ref, { ...conversion, key: 'racing' });
+    const experiment = await createExperiment(project.admin, ref, {
+      key: 'racing-exp',
+      hypothesis: 'A hypothesis',
+      variants: [
+        { key: 'a', weightBps: 5_000, isControl: true },
+        { key: 'b', weightBps: 5_000, isControl: false },
+      ],
+      segmentKey: null,
+    });
+    await db
+      .insert(experimentMetrics)
+      .values({ experimentId: experiment.id, metricId: metric.id, role: 'primary' });
+
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const lockTaken = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // A start in flight: holds the experiment row lock like `transitionExperiment` does.
+    const start = db.transaction(async (tx) => {
+      await tx.select().from(experiments).where(eq(experiments.id, experiment.id)).for('update');
+      locked();
+      await held;
+      await tx
+        .update(experimentEnvironments)
+        .set({ status: 'running' })
+        .where(eq(experimentEnvironments.experimentId, experiment.id));
+    });
+    await lockTaken;
+
+    let settled = false;
+    const update = updateMetric(project.admin, ref, metric.id, {
+      ...conversion,
+      key: 'racing',
+      direction: 'decrease',
+    }).then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(false);
+
+    release();
+    await start;
+    await update;
+    expect((await getMetric(project.admin, ref, metric.id)).direction).toBe('increase');
   });
 });

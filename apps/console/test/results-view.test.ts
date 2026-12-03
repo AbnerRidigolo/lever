@@ -257,4 +257,84 @@ describe('buildResultsView', () => {
       'conversion',
     ]);
   });
+
+  it('002/AC-5.4: progress uses the smallest of three variants', () => {
+    const results = [
+      row(conv, 'control', { users: 900 }),
+      row(conv, 'a', { users: 300 }),
+      row(conv, 'b', { users: 600 }),
+    ];
+    const view = buildResultsView(
+      input([{ metric: conv, role: 'primary' }], results, {
+        experiment: {
+          key: 'exp',
+          variants: [
+            { key: 'control', isControl: true },
+            { key: 'a', isControl: false },
+            { key: 'b', isControl: false },
+          ],
+        },
+      }),
+    );
+    expect(view.progress).toBeCloseTo(0.3);
+    expect(view.plannedReached).toBe(false);
+  });
+
+  it('002/AC-7.2: an SRM alert clears the guardrail flag and the significance together', () => {
+    const errors = metric('errors', 'decrease');
+    const view = buildResultsView(
+      input(
+        [{ metric: errors, role: 'guardrail' }],
+        [
+          row(errors, 'control'),
+          row(errors, 'treatment', { deltaAbs: 0.01, pValue: 0.001, pValueAdjusted: 0.001 }),
+        ],
+        { srm: { pValue: 0.0001, excludedUsers: 0 } },
+      ),
+    );
+    expect(view.srmAlert).toBe(true);
+    expect(treatmentOf(view)?.guardrailWorse).toBe(false);
+    expect(treatmentOf(view)?.significant).toBe(false);
+  });
+
+  it('002/AC-6.4: an increase guardrail is flagged when it drops', () => {
+    const revenue = metric('revenue', 'increase');
+    const view = buildResultsView(
+      input(
+        [{ metric: revenue, role: 'guardrail' }],
+        [
+          row(revenue, 'control'),
+          row(revenue, 'treatment', { deltaAbs: -0.01, pValue: 0.02, pValueAdjusted: 0.02 }),
+        ],
+        { plan: plan(10_000) },
+      ),
+    );
+    expect(treatmentOf(view)?.guardrailWorse).toBe(true);
+    const better = buildResultsView(
+      input(
+        [{ metric: revenue, role: 'guardrail' }],
+        [
+          row(revenue, 'control'),
+          row(revenue, 'treatment', { deltaAbs: 0.01, pValue: 0.02, pValueAdjusted: 0.02 }),
+        ],
+      ),
+    );
+    expect(treatmentOf(better)?.guardrailWorse).toBe(false);
+  });
+
+  it('002/AC-6.4: the row carries the unadjusted p the guardrail decision used', () => {
+    const errors = metric('errors', 'decrease');
+    const view = buildResultsView(
+      input(
+        [{ metric: errors, role: 'guardrail' }],
+        [
+          row(errors, 'control'),
+          row(errors, 'treatment', { deltaAbs: 0.01, pValue: 0.02, pValueAdjusted: 0.12 }),
+        ],
+      ),
+    );
+    expect(treatmentOf(view)?.guardrailWorse).toBe(true);
+    expect(treatmentOf(view)?.pValue).toBe(0.02);
+    expect(treatmentOf(view)?.pValueAdjusted).toBe(0.12);
+  });
 });

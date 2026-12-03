@@ -7,7 +7,7 @@ import {
   type ExperimentPlan,
   type MetricRole,
 } from '@lever/schemas';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray } from 'drizzle-orm';
 
 import { requireRole, type ProjectRef } from './authz';
 import type { ServiceContext } from './context';
@@ -26,6 +26,8 @@ export interface VariantRow {
   deltaRel: number | null;
   ciLow: number | null;
   ciHigh: number | null;
+  /** The unadjusted p-value, the one the guardrail decision uses (D3). */
+  pValue: number | null;
   pValueAdjusted: number | null;
   significant: boolean;
   /** Null for the control or when the effect is unknown or zero. */
@@ -45,8 +47,8 @@ export interface ResultsView {
   dataThrough: Date;
   /** Set when a run newer than the one shown has failed. */
   lastFailure?: Date;
-  /** The key of the control variant, null when the experiment has none. */
   experimentKey: string;
+  /** The key of the control variant, null when the experiment has none. */
   controlKey: string | null;
   /** False when no sample size is planned (002/AC-6.3): the page asks for the plan. */
   hasPlan: boolean;
@@ -123,6 +125,7 @@ function variantRow(
     deltaRel: isControl ? null : finite(result.deltaRel),
     ciLow: isControl ? null : finite(result.ciLow),
     ciHigh: isControl ? null : finite(result.ciHigh),
+    pValue: isControl ? null : pValue,
     pValueAdjusted: isControl ? null : pValueAdjusted,
     significant:
       comparable &&
@@ -220,7 +223,8 @@ export function buildResultsView(input: ResultsViewInput): ResultsView {
 }
 
 /**
- * Reads the latest succeeded analysis run of the chosen environment (D4) and builds the view.
+ * Reads the latest succeeded analysis run of the chosen environment that has rows for this
+ * experiment (D4), so a stopped experiment keeps showing its last results, and builds the view.
  * An unknown `env` falls back to `production` (002/AC-6.7).
  */
 export async function getExperimentResults(
@@ -229,8 +233,8 @@ export async function getExperimentResults(
   experimentId: string,
   query: unknown,
 ): Promise<ResultsView | EmptyResults> {
-  const parsed = resultsQuerySchema.safeParse(query);
-  const requested = parsed.success ? parsed.data.env : 'production';
+  // The schema falls back to `production` for an unknown env, so this never throws.
+  const requested = resultsQuerySchema.parse(query).env;
   const experiment = await getExperiment(ctx, where, experimentId);
   const setup = await getExperimentSetup(ctx, where, experimentId);
   const controlKey = experiment.variants.find((variant) => variant.isControl)?.key ?? null;
@@ -249,7 +253,23 @@ export async function getExperimentResults(
   const [succeeded] = await ctx.db
     .select()
     .from(analysisRuns)
-    .where(and(eq(analysisRuns.environmentId, chosen.id), eq(analysisRuns.status, 'succeeded')))
+    .where(
+      and(
+        eq(analysisRuns.environmentId, chosen.id),
+        eq(analysisRuns.status, 'succeeded'),
+        exists(
+          ctx.db
+            .select({ one: experimentResults.id })
+            .from(experimentResults)
+            .where(
+              and(
+                eq(experimentResults.analysisRunId, analysisRuns.id),
+                eq(experimentResults.experimentId, experimentId),
+              ),
+            ),
+        ),
+      ),
+    )
     .orderBy(desc(analysisRuns.startedAt))
     .limit(1);
   const [failed] = await ctx.db

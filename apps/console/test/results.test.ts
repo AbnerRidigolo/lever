@@ -163,6 +163,23 @@ describe('getExperimentResults', () => {
     expect(view.lastFailure).toEqual(failed.finishedAt);
   });
 
+  it('002/AC-3.7: a newer run without this experiment still shows the previous results', async () => {
+    const experiment = await newExperiment();
+    const other = await newExperiment();
+    const own = await insertRun(
+      'production',
+      'succeeded',
+      new Date('2032-01-01T10:00:00Z'),
+      experiment.id,
+    );
+    // The analysis job no longer writes rows for this experiment (it was stopped).
+    await insertRun('production', 'succeeded', new Date('2032-01-02T10:00:00Z'), other.id);
+    await insertRun('production', 'succeeded', new Date('2032-01-03T10:00:00Z'));
+    const view = asView(await getExperimentResults(project.admin, ref, experiment.id, {}));
+    expect(view.dataThrough).toEqual(own.dataThrough);
+    expect(view.sections[0]?.metrics[0]?.unadjusted).toHaveLength(2);
+  });
+
   it('002/AC-6.7: an invalid adjust keeps a valid env', async () => {
     const experiment = await newExperiment();
     await insertRun('development', 'succeeded', new Date('2041-03-01T10:00:00Z'), experiment.id);

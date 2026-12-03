@@ -135,6 +135,15 @@ export async function updateMetric(
       if (unchanged) return before;
 
       if (LOCKED_FIELDS.some((field) => before[field] !== next[field])) {
+        // Same row lock as `loadForChange`: a concurrent start waits for this transaction (or
+        // this check sees it already running), so the definition cannot change under it.
+        await m.tx
+          .select({ id: experiments.id })
+          .from(experimentMetrics)
+          .innerJoin(experiments, eq(experiments.id, experimentMetrics.experimentId))
+          .where(eq(experimentMetrics.metricId, metricId))
+          .orderBy(asc(experiments.id))
+          .for('update', { of: experiments });
         const running = await runningExperimentsUsingMetric(m.tx, metricId);
         if (running.length > 0) {
           throw new DomainError(
