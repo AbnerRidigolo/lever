@@ -54,7 +54,10 @@ export function ResultsTable({
           {rows.map((variant) => {
             if (variant === control) {
               return (
-                <tr key={variant.variantKey} className="border-t border-neutral-200">
+                <tr
+                  key={variant.variantKey}
+                  className="border-t border-neutral-200 dark:border-neutral-800"
+                >
                   <td className="px-2 py-1.5 font-medium">{variant.variantKey} (controle)</td>
                   <td className="px-2 py-1.5">{formatUsers(variant.users)}</td>
                   <td className="px-2 py-1.5">{formatMetricValue(type, variant.value)}</td>
@@ -63,7 +66,10 @@ export function ResultsTable({
               );
             }
             return (
-              <tr key={variant.variantKey} className="border-t border-neutral-200">
+              <tr
+                key={variant.variantKey}
+                className="border-t border-neutral-200 dark:border-neutral-800"
+              >
                 <td className="px-2 py-1.5 font-medium">{variant.variantKey}</td>
                 <td className="px-2 py-1.5">{formatUsers(variant.users)}</td>
                 <td className="px-2 py-1.5">{formatMetricValue(type, control?.value ?? null)}</td>
@@ -72,6 +78,13 @@ export function ResultsTable({
                 <td className="px-2 py-1.5">
                   <span className="flex flex-wrap gap-1">
                     {variant.significant ? <Badge tone="green">significativo</Badge> : null}
+                    {variant.significant && variant.desiredDirection !== null ? (
+                      variant.desiredDirection ? (
+                        <Badge tone="green">na direção desejada</Badge>
+                      ) : (
+                        <Badge tone="amber">contra a direção desejada</Badge>
+                      )
+                    ) : null}
                     {variant.guardrailWorse ? <Badge tone="red">proteção piorou</Badge> : null}
                   </span>
                 </td>

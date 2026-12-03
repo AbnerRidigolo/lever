@@ -128,11 +128,13 @@ describe('buildResultsView', () => {
       input([{ metric: conv, role: 'primary' }], results, { plan: plan(5_000) }),
     );
     expect(early.plannedReached).toBe(false);
+    expect(early.hasPlan).toBe(true);
     expect(treatmentOf(early)?.significant).toBe(false);
     const noPlan = buildResultsView(
       input([{ metric: conv, role: 'primary' }], results, { plan: plan(null) }),
     );
     expect(noPlan.plannedReached).toBe(false);
+    expect(noPlan.hasPlan).toBe(false);
     expect(noPlan.progress).toBe(0);
     expect(treatmentOf(noPlan)?.significant).toBe(false);
   });
@@ -220,6 +222,15 @@ describe('buildResultsView', () => {
     expect(Number.isNaN(zero.progress)).toBe(false);
     expect(treatmentOf(zero)?.deltaRel).toBeNull();
     expect(treatmentOf(zero)?.significant).toBe(false);
+
+    const unknownValue = buildResultsView(
+      input(
+        [{ metric: conv, role: 'primary' }],
+        [row(conv, 'control'), row(conv, 'treatment', { value: Number.NaN })],
+      ),
+    );
+    expect(treatmentOf(unknownValue)?.value).toBeNull();
+    expect(unknownValue.controlKey).toBe('control');
 
     const noControl = buildResultsView(
       input([{ metric: conv, role: 'primary' }], [row(conv, 'treatment', { users: 5_000 })], {

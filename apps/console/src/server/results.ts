@@ -21,7 +21,7 @@ export type StoredResult = typeof experimentResults.$inferSelect;
 export interface VariantRow {
   variantKey: string;
   users: number;
-  value: number;
+  value: number | null;
   deltaAbs: number | null;
   deltaRel: number | null;
   ciLow: number | null;
@@ -45,6 +45,10 @@ export interface ResultsView {
   dataThrough: Date;
   /** Set when a run newer than the one shown has failed. */
   lastFailure?: Date;
+  /** The key of the control variant, null when the experiment has none. */
+  controlKey: string | null;
+  /** False when no sample size is planned (002/AC-6.3): the page asks for the plan. */
+  hasPlan: boolean;
   progress: number;
   plannedReached: boolean;
   srmAlert: boolean;
@@ -57,6 +61,7 @@ export interface EmptyResults {
   empty: true;
   environment: { key: EnvironmentKey; isTest: boolean };
   plan: ExperimentPlan;
+  controlKey: string | null;
   lastFailure?: Date;
 }
 
@@ -111,7 +116,7 @@ function variantRow(
   return {
     variantKey: result.variantKey,
     users: result.users,
-    value: finite(result.value) ?? 0,
+    value: finite(result.value),
     deltaAbs: isControl ? null : deltaAbs,
     deltaRel: isControl ? null : finite(result.deltaRel),
     ciLow: isControl ? null : finite(result.ciLow),
@@ -192,6 +197,8 @@ export function buildResultsView(input: ResultsViewInput): ResultsView {
 
   return {
     environment: { key: input.environment, isTest: input.environment === 'development' },
+    controlKey,
+    hasPlan: planned !== null && planned > 0,
     dataThrough: input.run.dataThrough,
     ...(input.run.lastFailure === undefined ? {} : { lastFailure: input.run.lastFailure }),
     progress,
@@ -223,6 +230,7 @@ export async function getExperimentResults(
   const requested = parsed.success ? parsed.data.env : 'production';
   const experiment = await getExperiment(ctx, where, experimentId);
   const setup = await getExperimentSetup(ctx, where, experimentId);
+  const controlKey = experiment.variants.find((variant) => variant.isControl)?.key ?? null;
   const access = await requireRole(ctx, where, 'viewer');
 
   const environmentRows = await ctx.db
@@ -254,7 +262,7 @@ export async function getExperimentResults(
   const failure = lastFailure === undefined ? {} : { lastFailure };
 
   if (succeeded === undefined) {
-    return { empty: true, environment, plan: setup.plan, ...failure };
+    return { empty: true, environment, plan: setup.plan, controlKey, ...failure };
   }
   const results = await ctx.db
     .select()
@@ -266,7 +274,7 @@ export async function getExperimentResults(
       ),
     );
   if (results.length === 0) {
-    return { empty: true, environment, plan: setup.plan, ...failure };
+    return { empty: true, environment, plan: setup.plan, controlKey, ...failure };
   }
   const [srm] = await ctx.db
     .select({ pValue: srmChecks.pValue, excludedUsers: srmChecks.excludedUsers })

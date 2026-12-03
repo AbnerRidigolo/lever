@@ -18,7 +18,7 @@ describe('results formatting', () => {
   it('002/AC-6.1: shows the relative effect signed and the interval as [low, high]', () => {
     expect(formatRelative(0.123)).toBe('+12,30%');
     expect(formatRelative(-0.05)).toBe('-5,00%');
-    expect(formatInterval('conversion', 0.01, 0.0345)).toBe('[1,00%, 3,45%]');
+    expect(formatInterval('conversion', 0.01, 0.0345)).toBe('[1,00 p.p., 3,45 p.p.]');
     expect(formatInterval('mean', 1.234567, 2.5)).toBe('[1,235, 2,5]');
   });
 
@@ -29,7 +29,7 @@ describe('results formatting', () => {
     expect(formatPValue(0.00001)).toBe('< 0,0001');
   });
 
-  it('002/AC-6.5: never prints NaN or Infinity', () => {
+  it('never prints NaN or Infinity', () => {
     expect(formatPValue(Number.NaN)).toBe('—');
     expect(formatRelative(Number.POSITIVE_INFINITY)).toBe('—');
     expect(formatMetricValue('mean', null)).toBe('—');

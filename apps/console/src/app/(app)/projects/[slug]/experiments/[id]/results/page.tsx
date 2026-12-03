@@ -6,7 +6,6 @@ import { MetricBlock } from '@/components/results/metric-block';
 import { Badge, Card, PageTitle } from '@/components/ui';
 import { formatDateTime, formatPercent, formatUsers } from '@/lib/format-results';
 import { loadOrDeny, pageContext } from '@/server/action';
-import { getExperiment } from '@/server/experiments';
 import { getExperimentResults, type EmptyResults } from '@/server/results';
 
 const ROLE_TITLES = {
@@ -92,18 +91,16 @@ export default async function ResultsPage({
   const parsed = resultsQuerySchema.safeParse(query);
   const adjust = parsed.success ? parsed.data.adjust : 'cuped';
   const ctx = await pageContext();
-  const [experiment, view] = await loadOrDeny(() =>
-    Promise.all([getExperiment(ctx, { slug }, id), getExperimentResults(ctx, { slug }, id, query)]),
-  );
+  const view = await loadOrDeny(() => getExperimentResults(ctx, { slug }, id, query));
   const base = `/projects/${slug}/experiments/${id}/results`;
   const selector = (
     <EnvironmentSelector base={base} active={view.environment.key} adjust={adjust} />
   );
-  const controlKey = experiment.variants.find((variant) => variant.isControl)?.key ?? null;
+  const controlKey = view.controlKey;
 
   return (
     <main className="flex flex-col gap-4">
-      <PageTitle>Resultados: {experiment.key}</PageTitle>
+      <PageTitle>Resultados do experimento</PageTitle>
       {'empty' in view ? (
         <EmptyState empty={view} selector={selector} />
       ) : (
@@ -116,14 +113,24 @@ export default async function ResultsPage({
           ) : null}
           {selector}
           {view.lastFailure === undefined ? null : <FailureNotice date={view.lastFailure} />}
+          {view.hasPlan ? null : (
+            <p role="note" className="rounded-md bg-amber-50 p-2 text-sm dark:bg-amber-950">
+              Defina o plano do experimento para saber quando há significância.{' '}
+              <Link className="underline" href={`/projects/${slug}/experiments/${id}`}>
+                Abrir o experimento
+              </Link>
+            </p>
+          )}
           <Card>
             <dl className="flex flex-col gap-1 text-sm">
               <div>Dados até: {formatDateTime(view.dataThrough)} (UTC)</div>
-              <div>Progresso do tamanho planejado: {formatPercent(view.progress, 0)}</div>
+              {view.hasPlan ? (
+                <div>Progresso do tamanho planejado: {formatPercent(view.progress, 0)}</div>
+              ) : null}
               <div>Usuários excluídos: {formatUsers(view.excludedUsers)}</div>
             </dl>
           </Card>
-          {view.plannedReached ? null : (
+          {view.plannedReached || !view.hasPlan ? null : (
             <p role="note" className="rounded-md bg-amber-50 p-2 text-sm dark:bg-amber-950">
               Olhar antes do fim: o tamanho planejado ainda não foi atingido, então nenhum resultado
               é marcado como significativo.

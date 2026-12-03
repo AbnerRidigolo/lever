@@ -136,7 +136,7 @@ describe('getExperimentResults', () => {
 
   it('002/AC-6.7: defaults to production and marks development as a test environment', async () => {
     const experiment = await newExperiment();
-    await insertRun('development', 'succeeded', new Date('2030-03-01T10:00:00Z'), experiment.id);
+    await insertRun('development', 'succeeded', new Date('2035-03-01T10:00:00Z'), experiment.id);
     const byDefault = await getExperimentResults(project.admin, ref, experiment.id, {});
     expect(byDefault.environment).toEqual({ key: 'production', isTest: false });
     const unknown = await getExperimentResults(project.admin, ref, experiment.id, {
@@ -163,6 +163,18 @@ describe('getExperimentResults', () => {
     expect(view.lastFailure).toEqual(failed.finishedAt);
   });
 
+  it('002/AC-6.7: an invalid adjust keeps a valid env', async () => {
+    const experiment = await newExperiment();
+    await insertRun('development', 'succeeded', new Date('2041-03-01T10:00:00Z'), experiment.id);
+    const view = asView(
+      await getExperimentResults(project.admin, ref, experiment.id, {
+        env: 'development',
+        adjust: 'bogus',
+      }),
+    );
+    expect(view.environment.key).toBe('development');
+  });
+
   it('no run at all returns empty with the plan', async () => {
     const other = await createTestProject(db);
     const otherRef = { projectId: other.projectId };
@@ -180,6 +192,7 @@ describe('getExperimentResults', () => {
       empty: true,
       environment: { key: 'production', isTest: false },
       plan: { plannedSampleSize: null, alpha: 0.05 },
+      controlKey: 'control',
     });
     expect('lastFailure' in result).toBe(false);
   });

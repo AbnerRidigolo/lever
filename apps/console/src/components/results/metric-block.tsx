@@ -22,7 +22,7 @@ export function MetricBlock({
     <div
       className={
         worse
-          ? 'rounded-md border-2 border-red-600 p-3'
+          ? 'rounded-md border-2 border-red-600 p-3 dark:border-red-500'
           : 'rounded-md border border-neutral-200 p-3 dark:border-neutral-800'
       }
     >

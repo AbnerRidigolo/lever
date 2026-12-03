@@ -40,23 +40,26 @@ export function formatMetricValue(type: MetricType, value: number | null): strin
   return type === 'conversion' ? formatPercent(value) : formatPlain(value, false);
 }
 
+function formatPoints(value: number, signed = false): string {
+  return `${number(value * 100, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    ...(signed ? { signDisplay: 'exceptZero' as const } : {}),
+  })} p.p.`;
+}
+
 /** An absolute effect: percentage points for conversion, a signed number for the others. */
 export function formatMetricEffect(type: MetricType, value: number | null): string {
   if (!usable(value)) return MISSING;
-  if (type !== 'conversion') return formatPlain(value, true);
-  const text = number(value * 100, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    signDisplay: 'exceptZero',
-  });
-  return `${text} p.p.`;
+  return type === 'conversion' ? formatPoints(value, true) : formatPlain(value, true);
 }
 
 /** The 95% confidence interval as "[low, high]". */
 export function formatInterval(type: MetricType, low: number | null, high: number | null): string {
   if (!usable(low) || !usable(high)) return MISSING;
+  // The interval is that of the effect: percentage points for conversion.
   const format = (value: number) =>
-    type === 'conversion' ? formatPercent(value) : formatPlain(value, false);
+    type === 'conversion' ? formatPoints(value) : formatPlain(value, false);
   return `[${format(low)}, ${format(high)}]`;
 }
 
