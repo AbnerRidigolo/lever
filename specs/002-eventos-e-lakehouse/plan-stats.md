@@ -2,14 +2,14 @@
 
 > **Para agentes:** use a skill `superpowers:subagent-driven-development` (recomendada) ou `superpowers:executing-plans` para executar este plano tarefa a tarefa. Os passos usam caixas (`- [ ]`) para acompanhar o progresso.
 
-| Campo      | Valor                                                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Spec       | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                                                              |
-| Etapa      | `stats` (seção 12, ordem 1). A implementação é do **autor**; este plano cobre só a parte do agente                            |
-| Status     | Aguardando aprovação das decisões D1 a D8                                                                                     |
-| Escopo     | `packages/stats` (novo) e um arquivo novo em `packages/schemas` (`src/stats.ts`, D2)                                          |
-| Depende de | `base-002` mesclado (`variantStatsSchema`, `meanStatsSchema`, `ratioStatsSchema`, `srmInputSchema`, `experimentResultSchema`) |
-| Desbloqueia | `console-002` T5 (calculadora) e a worktree `analysis`; os testes ficam prontos para o autor                                 |
+| Campo       | Valor                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Spec        | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                                                              |
+| Etapa       | `stats` (seção 12, ordem 1). A implementação é do **autor**; este plano cobre só a parte do agente                            |
+| Status      | Aguardando aprovação das decisões D1 a D8                                                                                     |
+| Escopo      | `packages/stats` (novo) e um arquivo novo em `packages/schemas` (`src/stats.ts`, D2)                                          |
+| Depende de  | `base-002` mesclado (`variantStatsSchema`, `meanStatsSchema`, `ratioStatsSchema`, `srmInputSchema`, `experimentResultSchema`) |
+| Desbloqueia | `console-002` T5 (calculadora) e a worktree `analysis`; os testes ficam prontos para o autor                                  |
 
 **Objetivo:** criar o pacote `@lever/stats` com as assinaturas da estatística da seção 8, os tipos de entrada e saída em Zod, as fixtures de referência e os testes derivados da spec. Toda função lança `new Error('not implemented: reserved for author')`. Nenhuma fórmula é implementada em `src/`.
 
@@ -70,17 +70,17 @@
 
 - **D3 — Assinaturas públicas de `@lever/stats`.** Todas lançam `not implemented: reserved for author`.
 
-  | Função | Assinatura | Método (seção 8.3) |
-  | --- | --- | --- |
-  | `proportionsZTest` | `(control: MeanStats, treatment: MeanStats, options?: ComparisonOptions) => ComparisonResult` | z com variância combinada para o p-valor; IC de Wald (não combinado) |
-  | `welchTTest` | `(control: MeanStats, treatment: MeanStats, options?) => ComparisonResult` | t de Welch, gl de Welch–Satterthwaite; IC com quantil t |
-  | `ratioDeltaTest` | `(control: RatioStats, treatment: RatioStats, options?) => ComparisonResult` | variância da razão pelo método delta; teste z |
-  | `cupedTheta` | `(variants: readonly MeanStats[]) => number` | θ = cov(x, y) / var(x) com as variantes juntas |
-  | `cupedAdjust` | `(control: MeanStats, treatment: MeanStats, theta: number, metricType: 'conversion' \| 'mean', options?) => ComparisonResult` | médias ajustadas e o mesmo teste da métrica sobre a variância ajustada (D6) |
-  | `srmTest` | `(input: SrmInput) => SrmResult` | qui-quadrado de aderência, gl = k − 1 |
-  | `holmAdjust` | `(pValues: readonly number[]) => number[]` | Holm–Bonferroni, ordem de entrada preservada, monotônico, limitado a 1 |
-  | `sampleSizePerVariant` | `(input: SampleSizeInput) => SampleSizeResult` | duas amostras, aproximação normal, bicaudal (D6) |
-  | `compareVariants` | `(metricType: MetricType, control: VariantStats['stats'], treatment: VariantStats['stats'], options?: ComparisonOptions & { cuped?: boolean }) => ComparisonResult` | despacha para as funções acima; é o que o `analysis` chama |
+  | Função                 | Assinatura                                                                                                                                                          | Método (seção 8.3)                                                          |
+  | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+  | `proportionsZTest`     | `(control: MeanStats, treatment: MeanStats, options?: ComparisonOptions) => ComparisonResult`                                                                       | z com variância combinada para o p-valor; IC de Wald (não combinado)        |
+  | `welchTTest`           | `(control: MeanStats, treatment: MeanStats, options?) => ComparisonResult`                                                                                          | t de Welch, gl de Welch–Satterthwaite; IC com quantil t                     |
+  | `ratioDeltaTest`       | `(control: RatioStats, treatment: RatioStats, options?) => ComparisonResult`                                                                                        | variância da razão pelo método delta; teste z                               |
+  | `cupedTheta`           | `(variants: readonly MeanStats[]) => number`                                                                                                                        | θ = cov(x, y) / var(x) com as variantes juntas                              |
+  | `cupedAdjust`          | `(control: MeanStats, treatment: MeanStats, theta: number, metricType: 'conversion' \| 'mean', options?) => ComparisonResult`                                       | médias ajustadas e o mesmo teste da métrica sobre a variância ajustada (D6) |
+  | `srmTest`              | `(input: SrmInput) => SrmResult`                                                                                                                                    | qui-quadrado de aderência, gl = k − 1                                       |
+  | `holmAdjust`           | `(pValues: readonly number[]) => number[]`                                                                                                                          | Holm–Bonferroni, ordem de entrada preservada, monotônico, limitado a 1      |
+  | `sampleSizePerVariant` | `(input: SampleSizeInput) => SampleSizeResult`                                                                                                                      | duas amostras, aproximação normal, bicaudal (D6)                            |
+  | `compareVariants`      | `(metricType: MetricType, control: VariantStats['stats'], treatment: VariantStats['stats'], options?: ComparisonOptions & { cuped?: boolean }) => ComparisonResult` | despacha para as funções acima; é o que o `analysis` chama                  |
 
   `compareVariants` é roteamento, não estatística, mas também fica para o autor para que ele decida a política de CUPED sem bloqueio (por exemplo, θ calculado por fora com `cupedTheta`). Se você preferir, o agente escreve só o `switch`.
 
@@ -105,14 +105,14 @@
 
 ## 2. Arquivos
 
-| Arquivo | Responsabilidade |
-| --- | --- |
-| `packages/schemas/src/stats.ts` (+ `stats.test.ts`), `src/index.ts` | Schemas da D2 |
-| `packages/stats/{package.json,tsconfig.json,tsconfig.build.json,eslint.config.js,vitest.config.ts,vitest.author.config.ts,README.md}` | Pacote, no molde de `packages/evaluation` |
-| `packages/stats/src/{proportions,welch,ratio,cuped,srm,holm,sample-size,compare,errors,index}.ts` | Assinaturas (D3) e `StatsInputError` (D4) |
-| `packages/stats/test/fixtures/{generate.py,reference.json}` | Valores de referência (D5) |
-| `packages/stats/test/fixtures.test.ts`, `test/exports.test.ts` | Suíte normal: fixtures válidas e exports estáveis |
-| `packages/stats/test/author/{reference,edge-cases,simulation}.author.test.ts`, `test/author/{load-reference,simulate}.ts` | Testes do autor |
+| Arquivo                                                                                                                               | Responsabilidade                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `packages/schemas/src/stats.ts` (+ `stats.test.ts`), `src/index.ts`                                                                   | Schemas da D2                                     |
+| `packages/stats/{package.json,tsconfig.json,tsconfig.build.json,eslint.config.js,vitest.config.ts,vitest.author.config.ts,README.md}` | Pacote, no molde de `packages/evaluation`         |
+| `packages/stats/src/{proportions,welch,ratio,cuped,srm,holm,sample-size,compare,errors,index}.ts`                                     | Assinaturas (D3) e `StatsInputError` (D4)         |
+| `packages/stats/test/fixtures/{generate.py,reference.json}`                                                                           | Valores de referência (D5)                        |
+| `packages/stats/test/fixtures.test.ts`, `test/exports.test.ts`                                                                        | Suíte normal: fixtures válidas e exports estáveis |
+| `packages/stats/test/author/{reference,edge-cases,simulation}.author.test.ts`, `test/author/{load-reference,simulate}.ts`             | Testes do autor                                   |
 
 ## 3. Tarefas
 
@@ -159,23 +159,23 @@ export function sampleSizePerVariant(_input: SampleSizeInput): SampleSizeResult 
 
 Valores (todos de `generate.py`; arredondados aqui, completos no JSON):
 
-| Caso | Entrada | Esperado |
-| --- | --- | --- |
-| Conversão (z) | controle n=10.000, ΣY=1.000; tratamento n=10.000, ΣY=1.100 | Δ=0,01; z=2,306634774; p=0,021075189; IC [0,001504059; 0,018495941]; Δrel=0,1, IC rel [0,010870113; 0,189129887]; p unilateral `greater`=0,010537595 |
-| Média (Welch) | controle n=50, ΣY=500, ΣY²=5.441 (média 10, s²=9); tratamento n=40, ΣY=460, ΣY²=5.914 (11,5; 16) | Δ=1,5; gl=70,616063975; t=1,969596493; p=0,052808203; IC [−0,018685116; 3,018685116]; Δrel=0,15, IC rel [−0,006558066; 0,306558066] |
-| Razão (delta) | controle n=1.000, Σnum=2.000, Σnum²=6.000, Σden=10.000, Σden²=120.000, Σnd=24.000; tratamento n=1.000, 2.300, 7.000, 10.200, 125.000, 27.000 | R_c=0,2, Var=1,2012012e-5; R_t=0,225490196, Var=1,1346006e-5; Δ=0,025490196; z=5,274182896; p=1,3334887e-7; IC [0,016017664; 0,034962728] |
-| CUPED (média) | controle n=1.000, ΣY=10.000, ΣY²=125.000, ΣX=9.000, ΣX²=100.000, ΣXY=105.000; tratamento n=1.000, 10.500, 135.000, 9.100, 102.000, 110.000 (correlação ≈ 0,68) | θ=0,771697866; x̄=9,05; médias ajustadas 10,038584893 e 10,461415107; Δ=0,422830213; gl=1.996,615584; t=2,570081627; p=0,010239391; IC [0,100181055; 0,745479372]; EP ajustado 0,164520 contra 0,223159 sem ajuste (variância 46% menor) |
-| SRM 002/AC-7.3 | 10.000 × 10.400, 50/50 | χ²=7,843137; p=0,005101400; sem alerta |
-| SRM 002/AC-7.3 | 10.000 × 10.600, 50/50 | χ²=17,475728; p=2,9099921e-5; alerta |
-| SRM 3 variantes | 5.000 / 5.100 / 9.800, pesos 2.500/2.500/5.000 bps | esperado 4.975/4.975/9.950; χ²=5,527638; gl=2; p=0,063050512 (= e^(−χ²/2)) |
-| SRM perfeito | 10.000 × 10.000 | χ²=0; p=1 |
-| Holm | [0,01; 0,04; 0,03] | [0,03; 0,06; 0,06] |
-| Holm | [0,02] / [0,3; 0,6] | [0,02] / [0,6; 0,6] |
-| Amostra 002/AC-5.1 | base 0,10, MDE absoluto 0,01, α 0,05, poder 0,8, 2 variantes | raw=14.748,045021 → 14.749 |
-| Amostra (relativo) | base 0,10, MDE relativo 10% | igual: 14.749 |
-| Amostra 002/AC-5.2 | média 100, dp 50, MDE absoluto 5 | raw=1.569,775947 → 1.570 |
-| Amostra 002/AC-5.3 | como AC-5.1, 3 variantes (α' = 0,025) | raw=17.859,964044 → 17.860 |
-| Amostra α 0,01 / poder 0,9 | base 0,05, MDE relativo 20% | raw=15.459,683269 → 15.460 |
+| Caso                       | Entrada                                                                                                                                                        | Esperado                                                                                                                                                                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversão (z)              | controle n=10.000, ΣY=1.000; tratamento n=10.000, ΣY=1.100                                                                                                     | Δ=0,01; z=2,306634774; p=0,021075189; IC [0,001504059; 0,018495941]; Δrel=0,1, IC rel [0,010870113; 0,189129887]; p unilateral `greater`=0,010537595                                                                                    |
+| Média (Welch)              | controle n=50, ΣY=500, ΣY²=5.441 (média 10, s²=9); tratamento n=40, ΣY=460, ΣY²=5.914 (11,5; 16)                                                               | Δ=1,5; gl=70,616063975; t=1,969596493; p=0,052808203; IC [−0,018685116; 3,018685116]; Δrel=0,15, IC rel [−0,006558066; 0,306558066]                                                                                                     |
+| Razão (delta)              | controle n=1.000, Σnum=2.000, Σnum²=6.000, Σden=10.000, Σden²=120.000, Σnd=24.000; tratamento n=1.000, 2.300, 7.000, 10.200, 125.000, 27.000                   | R_c=0,2, Var=1,2012012e-5; R_t=0,225490196, Var=1,1346006e-5; Δ=0,025490196; z=5,274182896; p=1,3334887e-7; IC [0,016017664; 0,034962728]                                                                                               |
+| CUPED (média)              | controle n=1.000, ΣY=10.000, ΣY²=125.000, ΣX=9.000, ΣX²=100.000, ΣXY=105.000; tratamento n=1.000, 10.500, 135.000, 9.100, 102.000, 110.000 (correlação ≈ 0,68) | θ=0,771697866; x̄=9,05; médias ajustadas 10,038584893 e 10,461415107; Δ=0,422830213; gl=1.996,615584; t=2,570081627; p=0,010239391; IC [0,100181055; 0,745479372]; EP ajustado 0,164520 contra 0,223159 sem ajuste (variância 46% menor) |
+| SRM 002/AC-7.3             | 10.000 × 10.400, 50/50                                                                                                                                         | χ²=7,843137; p=0,005101400; sem alerta                                                                                                                                                                                                  |
+| SRM 002/AC-7.3             | 10.000 × 10.600, 50/50                                                                                                                                         | χ²=17,475728; p=2,9099921e-5; alerta                                                                                                                                                                                                    |
+| SRM 3 variantes            | 5.000 / 5.100 / 9.800, pesos 2.500/2.500/5.000 bps                                                                                                             | esperado 4.975/4.975/9.950; χ²=5,527638; gl=2; p=0,063050512 (= e^(−χ²/2))                                                                                                                                                              |
+| SRM perfeito               | 10.000 × 10.000                                                                                                                                                | χ²=0; p=1                                                                                                                                                                                                                               |
+| Holm                       | [0,01; 0,04; 0,03]                                                                                                                                             | [0,03; 0,06; 0,06]                                                                                                                                                                                                                      |
+| Holm                       | [0,02] / [0,3; 0,6]                                                                                                                                            | [0,02] / [0,6; 0,6]                                                                                                                                                                                                                     |
+| Amostra 002/AC-5.1         | base 0,10, MDE absoluto 0,01, α 0,05, poder 0,8, 2 variantes                                                                                                   | raw=14.748,045021 → 14.749                                                                                                                                                                                                              |
+| Amostra (relativo)         | base 0,10, MDE relativo 10%                                                                                                                                    | igual: 14.749                                                                                                                                                                                                                           |
+| Amostra 002/AC-5.2         | média 100, dp 50, MDE absoluto 5                                                                                                                               | raw=1.569,775947 → 1.570                                                                                                                                                                                                                |
+| Amostra 002/AC-5.3         | como AC-5.1, 3 variantes (α' = 0,025)                                                                                                                          | raw=17.859,964044 → 17.860                                                                                                                                                                                                              |
+| Amostra α 0,01 / poder 0,9 | base 0,05, MDE relativo 20%                                                                                                                                    | raw=15.459,683269 → 15.460                                                                                                                                                                                                              |
 
 - [ ] Copiar o anexo A para `test/fixtures/generate.py`, rodar `python3 generate.py > reference.json` e conferir contra a tabela.
 - [ ] Escrever `test/fixtures.test.ts`, rodar (esperado: passa) e commitar.
@@ -226,25 +226,29 @@ Valores (todos de `generate.py`; arredondados aqui, completos no JSON):
 
 ## 4. Cobertura da spec nesta etapa
 
-| Item da spec | Onde | Observação |
-| --- | --- | --- |
-| Seção 8.2 (contrato gold → análise) | T3 (fixtures validadas) | Os schemas já existem (`base-002`) |
-| Seção 8.3 (métodos), ADR-008 | T2 (assinaturas), T4 | Implementação: autor |
-| Seção 8.4 (Holm, proteção unilateral) | T1, T4 | |
-| Seção 8.6 (referência, simulação, CUPED) | T3, T4, T5 | |
-| 002/AC-5.1, 5.2, 5.3, 5.5 | T1, T4, T5 | Passagem pelo console: `console-002` T5 |
-| 002/AC-6.1, 6.2 (cálculo), 6.4 (p unilateral) | T4 | Exibição: console |
-| 002/AC-7.1, 7.3 | T4 | Alerta na tela (7.2): console |
-| 002/AC-8.1, 8.3, 8.4 | T4, T5 | Covariável e janela de 14 dias: `pipeline` (gold) |
-| 002/AC-9.2, 9.3, 9.4, NFR-005 | T5 | Passam quando o autor implementar |
-| FR-009 (parte de cálculo) | T2 a T5 | Leitura da gold e gravação: `analysis` |
-| Q7 (ratio com método delta), Q10 (α do SRM) | T4 | |
-| 002/AC-5.4, 6.3, 6.5 a 6.7, 7.2, 8.2, 9.1, 9.5 | Fora | Console, pipeline, `traffic`, `quality-002` |
-| Implementação das funções | Fora | **Autor** |
+| Item da spec                                   | Onde                    | Observação                                        |
+| ---------------------------------------------- | ----------------------- | ------------------------------------------------- |
+| Seção 8.2 (contrato gold → análise)            | T3 (fixtures validadas) | Os schemas já existem (`base-002`)                |
+| Seção 8.3 (métodos), ADR-008                   | T2 (assinaturas), T4    | Implementação: autor                              |
+| Seção 8.4 (Holm, proteção unilateral)          | T1, T4                  |                                                   |
+| Seção 8.6 (referência, simulação, CUPED)       | T3, T4, T5              |                                                   |
+| 002/AC-5.1, 5.2, 5.3, 5.5                      | T1, T4, T5              | Passagem pelo console: `console-002` T5           |
+| 002/AC-6.1, 6.2 (cálculo), 6.4 (p unilateral)  | T4                      | Exibição: console                                 |
+| 002/AC-7.1, 7.3                                | T4                      | Alerta na tela (7.2): console                     |
+| 002/AC-8.1, 8.3, 8.4                           | T4, T5                  | Covariável e janela de 14 dias: `pipeline` (gold) |
+| 002/AC-9.2, 9.3, 9.4, NFR-005                  | T5                      | Passam quando o autor implementar                 |
+| FR-009 (parte de cálculo)                      | T2 a T5                 | Leitura da gold e gravação: `analysis`            |
+| Q7 (ratio com método delta), Q10 (α do SRM)    | T4                      |                                                   |
+| 002/AC-5.4, 6.3, 6.5 a 6.7, 7.2, 8.2, 9.1, 9.5 | Fora                    | Console, pipeline, `traffic`, `quality-002`       |
+| Implementação das funções                      | Fora                    | **Autor**                                         |
 
 ## 5. Execução
 
-_A preencher na T6._
+Etapa `stats` (parte do agente) concluída em `claude/brave-pasteur-hva3py`.
+
+- T4: 23 testes do autor (17 de referência, 6 de borda); T5: 4 simulações com semente fixa. Total de 27 em `test:author`, todos falhando só com `not implemented: reserved for author`. Suíte normal: 4 testes verdes.
+- `generate.py` ganhou o caso `cupedNoHistory` (AC-8.4) e o campo `metric` virou `metricType` nas linhas de tamanho de amostra.
+- Cobertos: AC-5.1 a 5.3, 5.5, 6.1, 6.2, 6.4, 7.1, 7.3, 8.1, 8.3, 8.4, 9.2 a 9.4. Ficam para o autor: a implementação e a conferência com scipy/statsmodels (README).
 
 ## Anexo A — `packages/stats/test/fixtures/generate.py`
 
