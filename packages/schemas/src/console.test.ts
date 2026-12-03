@@ -4,8 +4,11 @@ import {
   auditFilterSchema,
   createApiKeySchema,
   createProjectSchema,
+  experimentMetricsInputSchema,
+  experimentPlanInputSchema,
   experimentTransitionSchema,
   memberInputSchema,
+  resultsQuerySchema,
 } from './console.js';
 
 describe('console input schemas', () => {
@@ -46,5 +49,44 @@ describe('console input schemas', () => {
     expect(filter.page).toBe(1);
     expect(filter.from).toBeInstanceOf(Date);
     expect(auditFilterSchema.safeParse({ resourceType: 'project' }).success).toBe(false);
+  });
+
+  it('002/AC-4.2: experiment metrics input rejects two primaries and 11 secondaries', () => {
+    const entry = (metricKey: string, role: 'primary' | 'secondary' | 'guardrail') => ({
+      metricKey,
+      role,
+    });
+    const ok = [entry('a', 'primary'), entry('b', 'secondary')];
+    expect(experimentMetricsInputSchema.safeParse({ metrics: ok }).success).toBe(true);
+    const twoPrimaries = [entry('a', 'primary'), entry('b', 'primary')];
+    expect(experimentMetricsInputSchema.safeParse({ metrics: twoPrimaries }).success).toBe(false);
+    const eleven = [
+      entry('p', 'primary'),
+      ...Array.from({ length: 11 }, (_, i) => entry(`s${i}`, 'secondary')),
+    ];
+    expect(experimentMetricsInputSchema.safeParse({ metrics: eleven }).success).toBe(false);
+  });
+
+  it('002/AC-5.4: plan input rejects alpha 0.25 and negative mde', () => {
+    const base = { plannedSampleSize: 1000, mde: { kind: 'absolute', value: 0.02 } };
+    expect(experimentPlanInputSchema.safeParse(base).success).toBe(true);
+    expect(experimentPlanInputSchema.safeParse({ ...base, alpha: 0.25 }).success).toBe(false);
+    expect(
+      experimentPlanInputSchema.safeParse({ ...base, mde: { kind: 'absolute', value: -0.1 } })
+        .success,
+    ).toBe(false);
+    expect(
+      experimentPlanInputSchema.safeParse({ ...base, mde: { kind: 'relative', value: 10 } })
+        .success,
+    ).toBe(true);
+    expect(
+      experimentPlanInputSchema.safeParse({ ...base, mde: { kind: 'relative', value: 10.5 } })
+        .success,
+    ).toBe(false);
+  });
+
+  it('results query defaults to production and cuped', () => {
+    expect(resultsQuerySchema.parse({})).toEqual({ env: 'production', adjust: 'cuped' });
+    expect(resultsQuerySchema.safeParse({ adjust: 'other' }).success).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { experimentPlanSchema } from './analysis.js';
 import { auditActionSchema, auditResourceTypeSchema } from './audit.js';
 import {
   environmentKeySchema,
@@ -8,6 +9,7 @@ import {
   uuidSchema,
 } from './common.js';
 import { experimentStatusSchema } from './experiment.js';
+import { experimentMetricsSchema, metricDefinitionSchema } from './metrics.js';
 
 // Input of the console mutations and filters (console plan, D4).
 
@@ -48,3 +50,29 @@ export const auditFilterSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
 export type AuditFilter = z.infer<typeof auditFilterSchema>;
+
+/** Largest relative MDE accepted by the plan form, in percent (002/AC-5.4). */
+export const MAX_RELATIVE_MDE = 10;
+
+export const metricInputSchema = metricDefinitionSchema;
+export type MetricInput = z.infer<typeof metricInputSchema>;
+
+export const experimentMetricsInputSchema = z.object({ metrics: experimentMetricsSchema });
+export type ExperimentMetricsInput = z.infer<typeof experimentMetricsInputSchema>;
+
+export const experimentPlanInputSchema = experimentPlanSchema.superRefine((plan, ctx) => {
+  if (plan.mde?.kind === 'relative' && plan.mde.value > MAX_RELATIVE_MDE) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['mde', 'value'],
+      message: `relative mde must be at most ${MAX_RELATIVE_MDE}`,
+    });
+  }
+});
+export type ExperimentPlanInput = z.infer<typeof experimentPlanInputSchema>;
+
+export const resultsQuerySchema = z.object({
+  env: z.string().default('production'),
+  adjust: z.enum(['cuped', 'none']).default('cuped'),
+});
+export type ResultsQuery = z.infer<typeof resultsQuerySchema>;
