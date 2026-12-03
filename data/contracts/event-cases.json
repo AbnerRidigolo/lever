@@ -1,0 +1,322 @@
+[
+  {
+    "name": "track: valid",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "exposure: valid",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: properties omitted",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: empty properties",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: unknown keys are allowed",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"},\"extra\":{\"nested\":[1]}}",
+    "valid": true
+  },
+  {
+    "name": "track: offset timestamp",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T09:00:00-03:00\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: offset -23:59",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T09:00:00-23:59\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: nanosecond timestamp",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123456789Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: leap day",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2028-02-29T00:00:00Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: uppercase uuid",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5B0C4A2E-8F1D-4C3B-9A7E-2D6F1E0B9C11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: nil uuid",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: name of 64 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: userId of 256 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: userId of 256 emoji (lengths count code points)",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: userId of 257 emoji",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: 32 properties",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"p0\":0,\"p1\":1,\"p2\":2,\"p3\":3,\"p4\":4,\"p5\":5,\"p6\":6,\"p7\":7,\"p8\":8,\"p9\":9,\"p10\":10,\"p11\":11,\"p12\":12,\"p13\":13,\"p14\":14,\"p15\":15,\"p16\":16,\"p17\":17,\"p18\":18,\"p19\":19,\"p20\":20,\"p21\":21,\"p22\":22,\"p23\":23,\"p24\":24,\"p25\":25,\"p26\":26,\"p27\":27,\"p28\":28,\"p29\":29,\"p30\":30,\"p31\":31},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: property string of 1024 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"s\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: integer, negative and exponent numbers",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"a\":1,\"b\":-2.5,\"c\":1e+300},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "track: duplicate key keeps the last value",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"Bad Name\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "exposure: configVersion written as 3.0",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":3.0,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "exposure: key of 64 chars",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": true
+  },
+  {
+    "name": "event is not an object",
+    "eventJson": "\"purchase\"",
+    "valid": false
+  },
+  {
+    "name": "event is null",
+    "eventJson": "null",
+    "valid": false
+  },
+  {
+    "name": "unknown type",
+    "eventJson": "{\"type\":\"page\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "missing type",
+    "eventJson": "{\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: missing eventId",
+    "eventJson": "{\"type\":\"track\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: eventId not a uuid",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"evt-1\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: eventId with version 0",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-0c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: eventId with trailing newline",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\\n\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: empty userId",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: userId of 257 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: numeric userId",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":42,\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: timestamp without offset",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: timestamp without seconds",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: invalid date",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-02-30T12:00:00Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: non leap day",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2027-02-29T00:00:00Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: epoch number timestamp",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":1764244800000,\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: missing sdk",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true}}",
+    "valid": false
+  },
+  {
+    "name": "track: wrong sdk name",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"other-sdk\",\"version\":\"1.0.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: empty sdk version",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: sdk version of 33 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"111111111111111111111111111111111\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: missing name",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: camelCase name",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"addToCart\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: name starting with a digit",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"1st_purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: name of 65 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"total\":129.9,\"currency\":\"BRL\",\"firstPurchase\":true},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: properties null",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":null,\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: properties array",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":[1,2],\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: 33 properties",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"p0\":0,\"p1\":1,\"p2\":2,\"p3\":3,\"p4\":4,\"p5\":5,\"p6\":6,\"p7\":7,\"p8\":8,\"p9\":9,\"p10\":10,\"p11\":11,\"p12\":12,\"p13\":13,\"p14\":14,\"p15\":15,\"p16\":16,\"p17\":17,\"p18\":18,\"p19\":19,\"p20\":20,\"p21\":21,\"p22\":22,\"p23\":23,\"p24\":24,\"p25\":25,\"p26\":26,\"p27\":27,\"p28\":28,\"p29\":29,\"p30\":30,\"p31\":31,\"p32\":32},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: nested property",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"cart\":{\"items\":2}},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: array property",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"tags\":[\"a\"]},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: null property",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"coupon\":null},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: property string of 1025 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"s\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: empty property key",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"\":1},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: property key of 65 chars",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"kxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\":1},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "track: number that overflows to Infinity",
+    "eventJson": "{\"type\":\"track\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"name\":\"purchase\",\"userId\":\"user-1\",\"timestamp\":\"2026-11-27T12:00:00.123Z\",\"properties\":{\"big\":1e400},\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: missing experimentKey",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: experimentKey not kebab-case",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"Checkout_Button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: variantKey with double dash",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"a--b\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: key of 65 chars",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: configVersion 0",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":0,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: configVersion 1.5",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":1.5,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: configVersion as string",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":\"3\",\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: configVersion above MAX_SAFE_INTEGER",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":9007199254740993,\"timestamp\":\"2026-11-27T12:00:00Z\",\"sdk\":{\"name\":\"@lever/sdk\",\"version\":\"0.2.0\"}}",
+    "valid": false
+  },
+  {
+    "name": "exposure: missing sdk",
+    "eventJson": "{\"type\":\"exposure\",\"eventId\":\"5b0c4a2e-8f1d-4c3b-9a7e-2d6f1e0b9c11\",\"experimentKey\":\"checkout-button\",\"variantKey\":\"treatment\",\"userId\":\"user-1\",\"configVersion\":3,\"timestamp\":\"2026-11-27T12:00:00Z\"}",
+    "valid": false
+  }
+]

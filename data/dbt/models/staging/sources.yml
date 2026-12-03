@@ -1,0 +1,38 @@
+version: 2
+
+sources:
+  - name: silver
+    description: Silver written by build_silver (data/spark/SILVER_SCHEMA.md).
+    database: lake
+    schema: silver
+    tables:
+      - name: events
+        columns:
+          - name: event_id
+            data_tests: [unique, not_null]
+          - name: event_type
+            data_tests:
+              - accepted_values:
+                  arguments: { values: ['track', 'exposure'] }
+      - name: exposures
+        columns:
+          - name: event_id
+            data_tests: [unique, not_null]
+  - name: lever_pg
+    description: Lever database, read-only through the `postgres` catalog of Trino (D7).
+    database: postgres
+    schema: public
+    tables:
+      - name: experiments
+      - name: experiment_environments
+      - name: experiment_variants
+        data_tests:
+          - unique_combination:
+              arguments: { columns: ['experiment_id', 'key'] }
+      - name: metrics
+        columns:
+          - name: type
+            data_tests:
+              - accepted_values:
+                  arguments: { values: ['conversion', 'mean', 'ratio'] }
+      - name: experiment_metrics

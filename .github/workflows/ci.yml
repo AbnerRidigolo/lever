@@ -131,3 +131,56 @@ jobs:
             docker inspect --format '{{.Name}} {{json .State.Health}}' "$c"
           done
           docker compose --profile lakehouse logs --no-color --tail=200
+
+  pipeline:
+    name: Pipeline smoke and e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Fictitious local values (S3 keys and database credentials included).
+      - name: Environment
+        run: cp .env.example .env
+
+      # Builds the Spark and dbt images, writes an Iceberg table with spark-submit, checks
+      # dbt reaches Trino, migrates and seeds Postgres and reads it through the Trino
+      # `postgres` catalog.
+      - name: Pipeline smoke
+        run: bash infra/lakehouse/pipeline-smoke.sh
+
+      # pytest of the Spark jobs (load_bronze, ...) with a local Iceberg catalog.
+      - name: Spark job tests
+        run: docker compose --profile lakehouse run --rm --no-deps spark run-spark-tests
+
+      # dbt gold: golden test (aggregates vs hand-computed values), rebuild idempotence and a
+      # broken seed that must stop dbt build (002/FR-008, AC-3.5, AC-3.6, AC-3.7).
+      - name: Gold (dbt) tests
+        run: bash data/dbt/scripts/test-gold.sh
+
+      # pnpm pipeline:run twice on data tagged with a run id: gold rows vs hand-computed values,
+      # second run identical (002/AC-3.5), and no customer name in the bucket (002/AC-3.4).
+      - name: Pipeline e2e
+        run: bash infra/lakehouse/pipeline-e2e.sh
+
+      - name: Pipeline logs
+        if: failure()
+        run: |
+          docker compose --profile lakehouse ps -a
+          for c in $(docker compose --profile lakehouse ps -aq); do
+            docker inspect --format '{{.Name}} {{json .State.Health}}' "$c"
+          done
+          docker compose --profile lakehouse logs --no-color --tail=200

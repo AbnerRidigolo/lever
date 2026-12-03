@@ -1,0 +1,126 @@
+version: 2
+
+# Quality tests of the gold (002/AC-3.6): unique keys, not null, accepted values and
+# relationships. `dbt build` skips everything downstream of a failing test and exits non-zero.
+models:
+  - name: pipeline_watermarks
+    description: data_through per environment (002/AC-3.7).
+    columns:
+      - name: environment_id
+        data_tests: [unique, not_null]
+      - name: data_through
+        data_tests: [not_null]
+
+  - name: experiment_assignments
+    description: Variant, first exposure and exclusion per experiment, environment and user (AC-6.6).
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['experiment_id', 'environment_id', 'user_id'] }
+    columns:
+      - name: experiment_id
+        data_tests: [not_null]
+      - name: environment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('pipeline_watermarks'), field: environment_id }
+      - name: user_id
+        data_tests: [not_null]
+      - name: first_exposure_at
+        data_tests: [not_null]
+      - name: variant_count
+        data_tests: [not_null]
+      - name: is_excluded
+        data_tests: [not_null]
+      - name: variant_key
+        data_tests:
+          - not_null:
+              config:
+                where: 'not is_excluded'
+
+  - name: experiment_user_metrics
+    description: Metric value in the window and CUPED covariate per experiment, user and metric.
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['experiment_id', 'environment_id', 'user_id', 'metric_id'] }
+    columns:
+      - name: experiment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('experiment_assignments'), field: experiment_id }
+      - name: user_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('experiment_assignments'), field: user_id }
+      - name: variant_key
+        data_tests: [not_null]
+      - name: metric_id
+        data_tests: [not_null]
+      - name: metric_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: { values: ['conversion', 'mean', 'ratio'] }
+      - name: y
+        data_tests:
+          - not_null:
+              config:
+                where: "metric_type <> 'ratio'"
+      - name: x
+        data_tests:
+          - not_null:
+              config:
+                where: "metric_type <> 'ratio'"
+      - name: num
+        data_tests:
+          - not_null:
+              config:
+                where: "metric_type = 'ratio'"
+      - name: den
+        data_tests:
+          - not_null:
+              config:
+                where: "metric_type = 'ratio'"
+
+  - name: experiment_variant_stats
+    description: Sufficient statistics per experiment, environment, variant and metric (section 8.2, FR-008).
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['experiment_id', 'environment_id', 'variant_key', 'metric_id'] }
+    columns:
+      - name: experiment_id
+        data_tests: [not_null]
+      - name: environment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('pipeline_watermarks'), field: environment_id }
+      - name: variant_key
+        data_tests: [not_null]
+      - name: metric_key
+        data_tests: [not_null]
+      - name: metric_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: { values: ['conversion', 'mean', 'ratio'] }
+      - name: n
+        data_tests: [not_null]
+      - name: excluded
+        data_tests: [not_null]
+      - name: weight_bps
+        data_tests: [not_null]
+      - name: data_through
+        data_tests: [not_null]
+      - name: sum_y
+        data_tests:
+          - not_null:
+              config:
+                where: "metric_type <> 'ratio'"
+      - name: sum_num
+        data_tests:
+          - not_null:
+              config:
+                where: "metric_type = 'ratio'"

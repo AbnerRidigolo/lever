@@ -1,0 +1,29 @@
+# dbt targets Trino, catalog `lake` (Iceberg). Host and port can be overridden by the
+# environment; the defaults are the compose service.
+# Target `golden` writes the golden test (seeds and models) to its own schema, gold_golden,
+# so it never touches the real gold.
+lever:
+  target: local
+  outputs:
+    local:
+      type: trino
+      method: none
+      user: dbt
+      host: "{{ env_var('TRINO_HOST', 'trino') }}"
+      port: "{{ env_var('TRINO_PORT', '8080') | as_number }}"
+      database: lake
+      schema: gold
+      # One thread: the local REST catalog keeps its state in SQLite, which fails concurrent
+      # commits (SQLITE_BUSY).
+      threads: 1
+    golden:
+      type: trino
+      method: none
+      user: dbt
+      host: "{{ env_var('TRINO_HOST', 'trino') }}"
+      port: "{{ env_var('TRINO_PORT', '8080') | as_number }}"
+      database: lake
+      schema: gold_golden
+      # One thread: the local REST catalog keeps its state in SQLite, which fails concurrent
+      # commits (SQLITE_BUSY).
+      threads: 1

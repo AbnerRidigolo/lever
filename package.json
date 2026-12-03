@@ -17,7 +17,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:root": "eslint .",
-    "test:e2e": "turbo run test:e2e"
+    "test:e2e": "turbo run test:e2e",
+    "pipeline:run": "turbo run build --filter=@lever/pipeline... && pnpm --filter @lever/pipeline run pipeline:run"
   },
   "devDependencies": {
     "@lever/config": "workspace:*",
