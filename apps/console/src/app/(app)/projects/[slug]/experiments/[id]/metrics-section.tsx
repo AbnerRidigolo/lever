@@ -1,7 +1,7 @@
 import { METRIC_ROLES, type MetricRole } from '@lever/schemas';
 
 import { ActionForm, SubmitButton } from '@/components/action-form';
-import { METRIC_TYPE_LABELS } from '@/components/metric-fields';
+import { METRIC_TYPE_LABELS } from '@/lib/metric-labels';
 import { Card, Select } from '@/components/ui';
 import type { ExperimentSetup } from '@/server/experiment-metrics';
 import type { Metric } from '@/server/metrics';

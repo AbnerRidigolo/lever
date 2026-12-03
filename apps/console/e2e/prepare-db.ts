@@ -21,17 +21,28 @@ import { ADMIN_DATABASE_URL, E2E_DATABASE_URL, EDITOR_EMAIL, VIEWER_EMAIL } from
 type StoredResult = typeof experimentResults.$inferInsert;
 
 /**
- * Synthetic results of `checkout-layout` in production, as the analysis job would store them:
- * both variants are above the planned size (14,748) and the primary metric has a very small
- * adjusted p-value, so only the SRM alert (p = 0.00003) keeps it from being significant.
- * The primary metric has CUPED rows (+1.10 p.p.) and unadjusted rows (+1.20 p.p.); the other
- * metrics have unadjusted rows only.
+ * Synthetic results of `checkout-layout` in one environment, as the analysis job would store
+ * them. Both variants are above the planned size (14,748) and the primary metric has a very
+ * small adjusted p-value. With `skewed` the split is 14,900 / 16,100 and the SRM p-value is
+ * 0.00003, so only the SRM alert keeps the primary metric from being significant; without it
+ * there is no SRM row and the results are significant. The primary metric has CUPED rows
+ * (+1.10 p.p.) and unadjusted rows (+1.20 p.p.); the other metrics have unadjusted rows only.
+ *
+ * Every number is made up. The SRM p-value is injected for display, not computed from the
+ * observed counts, and `pValueAdjusted = pValue` is synthetic, not a real Holm correction.
  */
-async function seedResults(db: Database, projectId: string): Promise<void> {
+async function seedResults(
+  db: Database,
+  projectId: string,
+  environmentKey: 'production' | 'development',
+  skewed: boolean,
+): Promise<void> {
+  const controlUsers = skewed ? 14_900 : 15_000;
+  const variantUsers = skewed ? 16_100 : 15_100;
   const [environment] = await db
     .select()
     .from(environments)
-    .where(and(eq(environments.projectId, projectId), eq(environments.key, 'production')));
+    .where(and(eq(environments.projectId, projectId), eq(environments.key, environmentKey)));
   const [experiment] = await db
     .select()
     .from(experiments)
@@ -70,7 +81,7 @@ async function seedResults(db: Database, projectId: string): Promise<void> {
       environmentId: environment.id,
       metricId: metricId(key),
       variantKey: 'one-page',
-      users: 15_000,
+      users: controlUsers,
       value: control,
       cuped,
       method,
@@ -81,7 +92,7 @@ async function seedResults(db: Database, projectId: string): Promise<void> {
       environmentId: environment.id,
       metricId: metricId(key),
       variantKey: 'multi-step',
-      users: 15_100,
+      users: variantUsers,
       value: variant,
       deltaAbs: effect.deltaAbs,
       deltaRel: effect.deltaRel,
@@ -139,19 +150,21 @@ async function seedResults(db: Database, projectId: string): Promise<void> {
       ),
     ]);
 
+  if (!skewed) return;
   await db.insert(srmChecks).values({
     analysisRunId: run.id,
     experimentId: experiment.id,
     environmentId: environment.id,
-    observed: { 'one-page': 15_000, 'multi-step': 15_100 },
-    expected: { 'one-page': 15_050, 'multi-step': 15_050 },
+    observed: { 'one-page': controlUsers, 'multi-step': variantUsers },
+    expected: { 'one-page': 15_500, 'multi-step': 15_500 },
     pValue: 0.00003,
     excludedUsers: 12,
   });
 }
 
 // Recreates the E2E database: migrations, seed, plus an editor and a viewer in the demo project
-// and synthetic analysis results for `checkout-layout`.
+// and synthetic analysis results for `checkout-layout`
+// (production with an SRM alert, development without).
 const admin = postgres(ADMIN_DATABASE_URL, { max: 1, onnotice: () => undefined });
 await admin.unsafe('DROP DATABASE IF EXISTS lever_e2e WITH (FORCE)');
 await admin.unsafe('CREATE DATABASE lever_e2e');
@@ -173,5 +186,6 @@ for (const { email, role } of members) {
   if (user === undefined) throw new Error('user was not inserted');
   await db.insert(projectMembers).values({ projectId: project.id, userId: user.id, role });
 }
-await seedResults(db, project.id);
+await seedResults(db, project.id, 'production', true);
+await seedResults(db, project.id, 'development', false);
 await close();

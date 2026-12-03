@@ -12,10 +12,14 @@ test('002/AC-4.1: creates a conversion metric and attaches it as the primary one
   await page.getByLabel('Chave', { exact: true }).fill('hero-click-rate');
   await page.getByLabel('Nome', { exact: true }).fill('Hero click rate');
   await page.getByLabel('Tipo').selectOption('conversion');
+  await page.getByLabel('Direção desejada').selectOption('increase');
   await page.getByLabel('Evento', { exact: true }).fill('hero_click');
   await page.getByRole('button', { name: 'Criar métrica' }).click();
-  await expect(page.getByRole('status')).toContainText('Métrica criada');
+  await expect(page.getByRole('status').filter({ hasText: 'Métrica criada' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'hero-click-rate', exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'hero-click-rate' })).toContainText(
+    'Aumentar',
+  );
 
   // A new draft experiment, so the metrics are not locked by a running one.
   await page.goto('/projects/demo-store/experiments');

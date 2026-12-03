@@ -21,7 +21,7 @@ Da spec 002 ([Eventos e lakehouse](specs/002-eventos-e-lakehouse/spec.md)) estã
 - **Etapa `base-002`:** contratos de eventos, tabelas, seed e o lakehouse local (SeaweedFS, catálogo Iceberg e Trino).
 - **Etapa `collector`:** o coletor de eventos em [`services/collector`](services/collector/README.md), em <http://localhost:4100>. Grava os eventos aceitos na bronze, como objetos no S3 do lakehouse.
 - **Etapa `pipeline`:** o pipeline de dados em [`services/pipeline`](services/pipeline/README.md) e [`data`](data/README.md): extração do `audit_log`, ETL dos pedidos, bronze e silver com Spark e gold com dbt. Rode tudo com `pnpm pipeline:run` (veja [Pipeline de dados](#pipeline-de-dados)). O passo de análise ainda é um stub, até o `services/analysis` existir.
-- **Etapa `console` (spec 002):** o catálogo de métricas, o plano do experimento (tamanho de amostra, MDE, α e poder, com métricas e plano travados enquanto o experimento roda) e a página de resultados em `/projects/<slug>/experiments/<id>/results` (veja o [README do console](apps/console/README.md)). O console só lê o que o `analysis` grava; a conta do tamanho de amostra vem de `@lever/stats`, que ainda não existe, então a calculadora mostra "cálculo ainda indisponível" e o plano pode ser preenchido à mão.
+- **Etapa `console` (spec 002):** o catálogo de métricas, o plano do experimento (tamanho de amostra, MDE, α e poder, com métricas e plano travados enquanto o experimento roda) e a página de resultados em `/projects/<slug>/experiments/<id>/results` (veja o [README do console](apps/console/README.md)). O console só lê o que o `analysis` grava. A calculadora de tamanho de amostra está planejada (aguarda o pacote de estatística); por enquanto o plano é preenchido à mão.
 
 ## Pré-requisitos
 

@@ -28,7 +28,7 @@ O login pelo GitHub aparece quando `AUTH_GITHUB_ID` e `AUTH_GITHUB_SECRET` estã
 
 - **Métricas** (`/projects/<slug>/metrics`): catálogo do projeto (conversão, média e razão). `editor` e `admin` criam, editam e apagam; `viewer` só lê. Toda mudança gera auditoria com `resourceType: 'metric'`. Uma métrica ligada a um experimento não pode ser apagada.
 - **Experimento:** a página tem as seções de métricas (uma principal, até 10 secundárias, proteções à vontade) e de plano (tamanho de amostra por variante, MDE, α e poder). Enquanto o experimento está `running` em algum ambiente, métricas, papéis e plano ficam travados.
-- **Calculadora de tamanho de amostra:** chama `sampleSizePerVariant` de `@lever/stats`. A fórmula é do autor; até existir, a calculadora mostra "cálculo ainda indisponível" e o plano é preenchido à mão.
+- **Calculadora de tamanho de amostra:** planejada (aguarda o pacote de estatística). A fórmula é do autor e virá de `@lever/stats`; até lá, o plano é preenchido à mão.
 - **Resultados** (`/projects/<slug>/experiments/<id>/results?env=&adjust=`): mostra a última execução do `analysis` com sucesso no ambiente (`env` desconhecido volta para `production`; `development` aparece como "ambiente de teste"). O console não calcula estatística: lê `analysis_runs`, `experiment_results` e `srm_checks` e aplica só regras de exibição (`buildResultsView`). Nada é marcado como significativo com alerta de SRM, sem plano ou antes do tamanho planejado. `adjust=cuped` (padrão) mostra as linhas com CUPED quando existem; `adjust=none`, as sem ajuste.
 
 ## Testes

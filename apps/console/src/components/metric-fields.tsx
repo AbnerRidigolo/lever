@@ -3,18 +3,9 @@
 import { METRIC_DIRECTIONS, METRIC_TYPES, type MetricType } from '@lever/schemas';
 import { useState } from 'react';
 
+import { METRIC_DIRECTION_LABELS, METRIC_TYPE_LABELS } from '@/lib/metric-labels';
+
 import { Field, Input, Select } from './ui';
-
-export const METRIC_TYPE_LABELS: Record<MetricType, string> = {
-  conversion: 'Conversão',
-  mean: 'Média',
-  ratio: 'Razão',
-};
-
-export const METRIC_DIRECTION_LABELS = {
-  increase: 'Aumentar',
-  decrease: 'Diminuir',
-} as const;
 
 export interface MetricFieldsValue {
   key: string;
