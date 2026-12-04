@@ -1,6 +1,8 @@
 import type { ExposureEvent } from '@lever/schemas';
+import type { Logger } from 'pino';
 
 import { sameFlagType, type LeverAdapter } from './adapter';
+import { logExposure } from './exposure';
 import type { StubOverrides } from './stub-overrides';
 
 /** Fictitious config version of the stub: the minimum accepted by `configVersionSchema`. */
@@ -14,6 +16,8 @@ export const STUB_CONFIG_VERSION = 1;
 export function createStubAdapter(options: {
   overrides: StubOverrides;
   onExposure: (event: ExposureEvent) => void;
+  /** Receives each event name, without the user id and the properties. */
+  onTrack?: (name: string) => void;
   now?: () => Date;
 }): LeverAdapter {
   const now = options.now ?? (() => new Date());
@@ -39,7 +43,29 @@ export function createStubAdapter(options: {
       return Promise.resolve(variantKey);
     },
 
+    // Nothing is sent: the stub has no collector. The user id stays out of the log.
+    track(name) {
+      options.onTrack?.(name);
+    },
+
+    eventMetrics: () => null,
     configAgeSeconds: () => null,
     configVersion: () => null,
   };
+}
+
+/**
+ * The stub as the store runs it: exposures become a log line (without the user id) and tracked
+ * events are not sent, only logged by name at debug level.
+ */
+export function createLoggingStubAdapter(overrides: StubOverrides, logger: Logger): LeverAdapter {
+  return createStubAdapter({
+    overrides,
+    onExposure: (event) => {
+      logExposure(logger, event);
+    },
+    onTrack: (eventName) => {
+      logger.debug({ eventName }, 'event not sent: stub adapter');
+    },
+  });
 }

@@ -1,12 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
-import { STORE_URL } from './e2e/env';
+import { STORE_URL, STUB_E2E_DATABASE_URL } from './e2e/env';
 
-// E2E with the stub adapter: no decision service and no database (store plan, section 6).
+// E2E with the stub adapter: no decision service; Postgres only for the orders (store plan, section 6).
 export default defineConfig({
   testDir: './e2e',
   // The flows with the real SDK have their own config (playwright.sdk.config.ts).
   testIgnore: ['sdk/**'],
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,
@@ -22,6 +23,9 @@ export default defineConfig({
       LEVER_ADAPTER: 'stub',
       // Only the per-browser overrides of each test apply.
       LEVER_STUB_OVERRIDES: '',
+      // Completing an order writes to store_orders (store-002 D6): a database migrated by
+      // e2e/global-setup.ts.
+      DATABASE_URL: STUB_E2E_DATABASE_URL,
       LOG_LEVEL: 'warn',
     },
   },

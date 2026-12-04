@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { findProductById } from '@/catalog/catalog';
 import { productIdSchema } from '@/catalog/schema';
+import { trackEvent } from '@/lever/events';
 import { addToCart, MAX_QUANTITY, removeFromCart, setQuantity } from '@/server/cart';
 import { readCart, writeCart } from '@/server/cart-cookie';
 import { logger } from '@/server/logger';
@@ -38,7 +39,10 @@ export async function addToCartAction(
     return { status: 'invalid' };
   }
   const result = addToCart(await readCart(), input.data.productId, input.data.quantity);
-  if (result.status === 'added') await writeCart(result.cart);
+  if (result.status === 'added') {
+    await writeCart(result.cart);
+    trackEvent('add_to_cart', { productId: input.data.productId, quantity: input.data.quantity });
+  }
   return { status: result.status };
 }
 

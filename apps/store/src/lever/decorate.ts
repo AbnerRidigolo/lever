@@ -1,6 +1,8 @@
 import { resourceKeySchema } from '@lever/schemas';
 import type { Logger } from 'pino';
 
+import { safeErrorInfo } from '@/server/error-info';
+
 import { sameFlagType, type EvaluationObserver, type LeverAdapter } from './adapter';
 
 function messageOf(error: unknown): string {
@@ -42,6 +44,23 @@ export function withSafety(
         observer.failed('variant');
         logger.error({ experimentKey: key, error: messageOf(error) }, 'variant evaluation failed');
         return fallbackVariant;
+      }
+    },
+
+    track(name, user, properties) {
+      try {
+        adapter.track(name, user, properties);
+      } catch (error) {
+        // Only the event name and the error name: never the user, the properties or the message.
+        logger.error({ eventName: name, ...safeErrorInfo(error) }, 'event tracking failed');
+      }
+    },
+
+    eventMetrics() {
+      try {
+        return adapter.eventMetrics();
+      } catch {
+        return null;
       }
     },
 

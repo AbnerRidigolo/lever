@@ -9,10 +9,11 @@ const config = [
     ignores: ['.next/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**'],
   }),
   {
-    // Files the Next.js router requires to have a default export (AGENTS.md).
+    // Files the Next.js router or Playwright require to have a default export (AGENTS.md).
     files: [
       'src/app/**/{page,layout,error,not-found,loading,global-error}.tsx',
       'playwright.config.ts',
+      'e2e/global-setup.ts',
     ],
     rules: { 'no-restricted-syntax': 'off' },
   },

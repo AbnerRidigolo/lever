@@ -30,6 +30,20 @@ describe('store env', () => {
     expect(env.LEVER_API_KEY).toBeUndefined();
   });
 
+  it('002/AC-10.3: the collector and database urls are optional, and empty means absent', () => {
+    const base = { STORE_SESSION_SECRET: SECRET, LEVER_ADAPTER: 'stub' };
+    const bare = parseEnv(storeEnvSchema, base);
+    expect(bare.LEVER_COLLECTOR_URL).toBeUndefined();
+    expect(bare.DATABASE_URL).toBeUndefined();
+    const empty = parseEnv(storeEnvSchema, { ...base, LEVER_COLLECTOR_URL: '', DATABASE_URL: '' });
+    expect(empty.LEVER_COLLECTOR_URL).toBeUndefined();
+    const set = parseEnv(storeEnvSchema, { ...base, LEVER_COLLECTOR_URL: 'http://localhost:4100' });
+    expect(set.LEVER_COLLECTOR_URL).toBe('http://localhost:4100');
+    expect(() => parseEnv(storeEnvSchema, { ...base, LEVER_COLLECTOR_URL: 'nope' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('requires a session secret of at least 16 characters', () => {
     expect(() =>
       parseEnv(storeEnvSchema, { STORE_SESSION_SECRET: 'short', LEVER_ADAPTER: 'stub' }),

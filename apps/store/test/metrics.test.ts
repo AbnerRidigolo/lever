@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { withSafety } from '@/lever/decorate';
 import { createStubAdapter } from '@/lever/stub-adapter';
 import { EMPTY_OVERRIDES } from '@/lever/stub-overrides';
+import type { EventDeliveryMetrics } from '@/lever/adapter';
 import { createStoreMetrics, storeMetrics } from '@/server/metrics';
+
+import { GET } from '@/app/metrics/route';
 
 import { USER, captureLogger } from './helpers';
 
@@ -53,5 +56,72 @@ describe('section 10: SDK metrics exposed by the store', () => {
   it('keeps one registry per process with the default Node metrics', async () => {
     expect(storeMetrics()).toBe(storeMetrics());
     expect(await storeMetrics().registry.metrics()).toContain('process_cpu_user_seconds_total');
+  });
+});
+
+describe('store-002 D7: event delivery and order metrics', () => {
+  const EVENTS: EventDeliveryMetrics = {
+    enqueued: 10,
+    sent: 7,
+    retried: 2,
+    dropped: 1,
+    rejected: 0,
+    queueSize: 3,
+  };
+
+  it('store-002 section 11: /metrics exposes enqueued, sent, retried and dropped events and the queue size', async () => {
+    let snapshot: EventDeliveryMetrics | null = EVENTS;
+    storeMetrics().setEventSource({ eventMetrics: () => snapshot });
+
+    const response = await GET();
+    const text = await response.text();
+    expect(text).toContain('lever_store_sdk_events_total{outcome="enqueued"} 10');
+    expect(text).toContain('lever_store_sdk_events_total{outcome="sent"} 7');
+    expect(text).toContain('lever_store_sdk_events_total{outcome="retried"} 2');
+    expect(text).toContain('lever_store_sdk_events_total{outcome="dropped"} 1');
+    expect(text).toContain('lever_store_sdk_events_total{outcome="rejected"} 0');
+    expect(text).toContain('lever_store_sdk_event_queue_size 3');
+
+    snapshot = null;
+    storeMetrics().setEventSource({ eventMetrics: () => null });
+  });
+
+  it('store-002 section 11: the counters follow the SDK without double counting and the queue size is a gauge', async () => {
+    const metrics = fresh();
+    let snapshot: EventDeliveryMetrics | null = EVENTS;
+    metrics.setEventSource({ eventMetrics: () => snapshot });
+
+    await metrics.registry.metrics();
+    const text = await metrics.registry.metrics();
+    expect(text).toContain('lever_store_sdk_events_total{outcome="sent"} 7');
+
+    snapshot = { ...EVENTS, sent: 12, enqueued: 15, queueSize: 0 };
+    const grown = await metrics.registry.metrics();
+    expect(grown).toContain('lever_store_sdk_events_total{outcome="sent"} 12');
+    expect(grown).toContain('lever_store_sdk_events_total{outcome="enqueued"} 15');
+    expect(grown).toContain('lever_store_sdk_event_queue_size 0');
+  });
+
+  it('store-002 section 11: without events (stub, or no collector) the counters stay at zero and the queue is empty', async () => {
+    const metrics = fresh();
+    metrics.setEventSource({ eventMetrics: () => null });
+    const text = await metrics.registry.metrics();
+    for (const outcome of ['enqueued', 'sent', 'retried', 'dropped', 'rejected']) {
+      expect(text).toContain(`lever_store_sdk_events_total{outcome="${outcome}"} 0`);
+    }
+    expect(text).toContain('lever_store_sdk_event_queue_size 0');
+  });
+
+  it('order outcome counter increments on persisted and failed', async () => {
+    const metrics = fresh();
+    expect(await metrics.registry.metrics()).toContain(
+      'lever_store_orders_total{outcome="failed"} 0',
+    );
+    metrics.orderOutcome('persisted');
+    metrics.orderOutcome('persisted');
+    metrics.orderOutcome('failed');
+    const text = await metrics.registry.metrics();
+    expect(text).toContain('lever_store_orders_total{outcome="persisted"} 2');
+    expect(text).toContain('lever_store_orders_total{outcome="failed"} 1');
   });
 });

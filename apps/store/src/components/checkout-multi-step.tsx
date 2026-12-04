@@ -10,7 +10,7 @@ import {
   type Step,
 } from '@/server/checkout';
 
-import { ContactFields, DeliveryFields, FormError } from './checkout-fields';
+import { ContactFields, DeliveryFields, FormError, PersistError } from './checkout-fields';
 import { Button } from './ui';
 
 const STEP_LABELS: Record<Step, string> = { 1: 'Dados', 2: 'Entrega', 3: 'Revisão' };
@@ -20,10 +20,12 @@ export function CheckoutMultiStep({
   step,
   draft,
   error,
+  persistError = false,
 }: {
   step: Step;
   draft: CheckoutDraft | undefined;
   error: boolean;
+  persistError?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -70,12 +72,13 @@ export function CheckoutMultiStep({
       {step === 3 && draft?.contact !== undefined && draft.delivery !== undefined ? (
         <form action={placeOrderAction} className="flex flex-col gap-4">
           <input type="hidden" name="layout" value="multi-step" />
+          <PersistError show={persistError} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-neutral-500">Nome</dt>
             <dd>{draft.contact.name}</dd>
             <dt className="text-neutral-500">Endereço</dt>
             <dd>
-              {draft.contact.address}, {draft.contact.city}
+              {draft.contact.address}, {draft.contact.city} - {draft.contact.state}
             </dd>
             <dt className="text-neutral-500">Frete</dt>
             <dd>{SHIPPING[draft.delivery.shipping].label}</dd>

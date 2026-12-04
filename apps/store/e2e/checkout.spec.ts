@@ -41,7 +41,7 @@ test('AC-8.3: the multi-step variant renders the checkout in steps', async ({ pa
   await page.getByLabel('Pagamento').selectOption('cartao-teste');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page).toHaveURL('/checkout?step=3');
-  await expect(page.getByText('Rua Imaginária, 100, Cidade Demo')).toBeVisible();
+  await expect(page.getByText('Rua Imaginária, 100, Cidade Demo - SP')).toBeVisible();
 
   await page.getByRole('button', { name: 'Confirmar pedido' }).click();
   await expectOrderConfirmed(page);

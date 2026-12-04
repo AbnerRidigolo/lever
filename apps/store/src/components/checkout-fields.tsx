@@ -1,3 +1,5 @@
+import { BRAZILIAN_STATES } from '@lever/schemas';
+
 import {
   PAYMENT_LABELS,
   PAYMENT_OPTIONS,
@@ -27,6 +29,18 @@ export function ContactFields({ defaults }: { defaults: Contact | undefined }) {
       </Field>
       <Field label="Cidade">
         <Input name="city" required minLength={2} maxLength={80} defaultValue={defaults?.city} />
+      </Field>
+      <Field label="Estado (UF)">
+        <Select name="state" required defaultValue={defaults?.state ?? ''}>
+          <option value="" disabled>
+            Selecione
+          </option>
+          {BRAZILIAN_STATES.map((uf) => (
+            <option key={uf} value={uf}>
+              {uf}
+            </option>
+          ))}
+        </Select>
       </Field>
     </fieldset>
   );
@@ -65,6 +79,14 @@ export function FormError({ show }: { show: boolean }) {
   return show ? (
     <p role="alert" className="text-sm text-red-700 dark:text-red-400">
       Confira os campos e tente de novo.
+    </p>
+  ) : null;
+}
+
+export function PersistError({ show }: { show: boolean }) {
+  return show ? (
+    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+      Não foi possível registrar o pedido agora. Seu carrinho foi mantido; tente de novo.
     </p>
   ) : null;
 }

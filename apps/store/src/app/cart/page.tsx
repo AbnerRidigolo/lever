@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { CartTable } from '@/components/cart-table';
+import { TrackPageView } from '@/components/track-page-view';
 import { PageTitle } from '@/components/ui';
 import { readCartView } from '@/server/cart-cookie';
 
@@ -10,6 +11,7 @@ export default async function CartPage() {
   const cart = await readCartView();
   return (
     <div className="flex flex-col gap-6">
+      <TrackPageView path="/cart" />
       <PageTitle>Carrinho</PageTitle>
       {cart.lines.length === 0 ? (
         <p>

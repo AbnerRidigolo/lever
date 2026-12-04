@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
+import { TrackPageView } from '@/components/track-page-view';
 import { Card, PageTitle } from '@/components/ui';
 import { formatPrice } from '@/lib/format';
 import { lastOrderSchema, PAYMENT_LABELS, SHIPPING } from '@/server/checkout';
@@ -15,6 +16,7 @@ export default async function ConfirmationPage() {
 
   return (
     <div className="flex max-w-xl flex-col gap-6">
+      <TrackPageView path="/checkout/confirmation" />
       <PageTitle>Pedido confirmado</PageTitle>
       <p>
         Obrigado! Seu pedido fictício <strong data-testid="order-number">{order.number}</strong> foi

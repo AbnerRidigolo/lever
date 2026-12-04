@@ -41,6 +41,7 @@ export async function fillContact(page: Page): Promise<void> {
   await page.getByLabel('Nome').fill('Pessoa Fictícia');
   await page.getByLabel('Endereço').fill('Rua Imaginária, 100');
   await page.getByLabel('Cidade').fill('Cidade Demo');
+  await page.getByLabel('Estado (UF)').selectOption('SP');
 }
 
 export async function expectOrderConfirmed(page: Page): Promise<void> {
