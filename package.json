@@ -18,7 +18,8 @@
     "format:check": "prettier --check .",
     "lint:root": "eslint .",
     "test:e2e": "turbo run test:e2e",
-    "pipeline:run": "turbo run build --filter=@lever/pipeline... && pnpm --filter @lever/pipeline run pipeline:run"
+    "pipeline:run": "turbo run build --filter=@lever/pipeline... && pnpm --filter @lever/pipeline run pipeline:run",
+    "traffic:run": "turbo run build --filter=@lever/schemas --filter=@lever/evaluation --filter=@lever/sdk --filter=@lever/traffic && pnpm --filter @lever/traffic run traffic:run"
   },
   "devDependencies": {
     "@lever/config": "workspace:*",

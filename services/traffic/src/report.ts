@@ -34,6 +34,8 @@ export const trafficReportSchema = z.object({
       queueSize: count,
     })
     .nullable(),
+  /** Store mode only: orders the store confirmed. */
+  store: z.object({ ordersPlaced: count }).optional(),
 });
 export type TrafficReport = z.infer<typeof trafficReportSchema>;
 
@@ -69,5 +71,8 @@ export function buildReport(
     },
     events: { tracked },
     sdk,
+    ...('ordersPlaced' in result && typeof result.ordersPlaced === 'number'
+      ? { store: { ordersPlaced: result.ordersPlaced } }
+      : {}),
   });
 }
