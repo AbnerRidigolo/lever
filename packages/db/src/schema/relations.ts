@@ -7,6 +7,13 @@ import { configVersions } from './config-versions.js';
 import { experimentEnvironments, experiments, experimentVariants } from './experiments.js';
 import { flagEnvironments, flags } from './flags.js';
 import { experimentMetrics, metrics } from './metrics.js';
+import {
+  experimentVariantModels,
+  modelDeployments,
+  modelVersions,
+  productEmbeddings,
+} from './models.js';
+import { products } from './products.js';
 import { environments, projectMembers, projects } from './projects.js';
 import { segments } from './segments.js';
 import { users } from './users.js';
@@ -23,6 +30,8 @@ export const projectsRelations = relations(projects, ({ many }) => ({
   experiments: many(experiments),
   metrics: many(metrics),
   auditLog: many(auditLog),
+  products: many(products),
+  modelVersions: many(modelVersions),
 }));
 
 export const projectMembersRelations = relations(projectMembers, ({ one }) => ({
@@ -69,6 +78,7 @@ export const experimentsRelations = relations(experiments, ({ one, many }) => ({
   variants: many(experimentVariants),
   environments: many(experimentEnvironments),
   metrics: many(experimentMetrics),
+  variantModels: many(experimentVariantModels),
 }));
 
 export const experimentVariantsRelations = relations(experimentVariants, ({ one }) => ({
@@ -152,4 +162,51 @@ export const srmChecksRelations = relations(srmChecks, ({ one }) => ({
     fields: [srmChecks.environmentId],
     references: [environments.id],
   }),
+}));
+
+export const productsRelations = relations(products, ({ one, many }) => ({
+  project: one(projects, { fields: [products.projectId], references: [projects.id] }),
+  embeddings: many(productEmbeddings),
+}));
+
+export const modelVersionsRelations = relations(modelVersions, ({ one, many }) => ({
+  project: one(projects, { fields: [modelVersions.projectId], references: [projects.id] }),
+  deployments: many(modelDeployments),
+  embeddings: many(productEmbeddings),
+}));
+
+export const modelDeploymentsRelations = relations(modelDeployments, ({ one }) => ({
+  modelVersion: one(modelVersions, {
+    fields: [modelDeployments.modelVersionId],
+    references: [modelVersions.id],
+  }),
+  environment: one(environments, {
+    fields: [modelDeployments.environmentId],
+    references: [environments.id],
+  }),
+}));
+
+export const experimentVariantModelsRelations = relations(experimentVariantModels, ({ one }) => ({
+  experiment: one(experiments, {
+    fields: [experimentVariantModels.experimentId],
+    references: [experiments.id],
+  }),
+  twoTowerVersion: one(modelVersions, {
+    fields: [experimentVariantModels.twoTowerVersionId],
+    references: [modelVersions.id],
+    relationName: 'twoTowerVersion',
+  }),
+  rankerVersion: one(modelVersions, {
+    fields: [experimentVariantModels.rankerVersionId],
+    references: [modelVersions.id],
+    relationName: 'rankerVersion',
+  }),
+}));
+
+export const productEmbeddingsRelations = relations(productEmbeddings, ({ one }) => ({
+  modelVersion: one(modelVersions, {
+    fields: [productEmbeddings.modelVersionId],
+    references: [modelVersions.id],
+  }),
+  product: one(products, { fields: [productEmbeddings.productId], references: [products.id] }),
 }));

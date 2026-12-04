@@ -1,6 +1,16 @@
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { sql } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { describe, expect, it } from 'vitest';
 
+import { inject } from 'vitest';
+
+import { createDb } from '../src/client.js';
+import { MIGRATIONS_FOLDER, runMigrations } from '../src/migrate.js';
+import { projects } from '../src/schema/index.js';
 import { useTestDb } from './helpers.js';
 
 const db = useTestDb();
@@ -22,17 +32,24 @@ describe('migrations', () => {
       'experiment_environments',
       'experiment_metrics',
       'experiment_results',
+      'experiment_variant_models',
       'experiment_variants',
       'experiments',
       'flag_environments',
       'flags',
       'metrics',
+      'model_deployments',
+      'model_versions',
+      'product_embeddings',
+      'product_features_online',
+      'products',
       'project_members',
       'projects',
       'segments',
       'sessions',
       'srm_checks',
       'store_orders',
+      'user_features_online',
       'users',
       'verification_tokens',
     ]);
@@ -46,7 +63,7 @@ describe('migrations', () => {
         AND table_name NOT IN ('accounts', 'sessions', 'verification_tokens')
       GROUP BY table_name
     `);
-    expect(rows).toHaveLength(19);
+    expect(rows).toHaveLength(26);
     for (const row of rows) {
       expect(row.columns, row.table_name).toEqual(
         expect.arrayContaining(['id', 'created_at', 'updated_at']),
@@ -65,5 +82,42 @@ describe('migrations', () => {
       sql`SELECT name FROM pg_available_extensions WHERE name = 'vector'`,
     );
     expect(extensions).toHaveLength(1);
+  });
+
+  it('003/AC-4.4: migrating from 0004 to 0005 keeps existing data', async () => {
+    const name = `upgrade_${Date.now()}`;
+    await db.execute(sql.raw(`CREATE DATABASE ${name}`));
+    const url = new URL(inject('databaseUrl'));
+    url.pathname = `/${name}`;
+    const upgrade = createDb(url.toString(), { maxConnections: 1 });
+    try {
+      // Migrations folder truncated at 0004: the state before this phase.
+      const folder = await mkdtemp(join(tmpdir(), 'lever-migrations-'));
+      await cp(MIGRATIONS_FOLDER, folder, { recursive: true });
+      const journalPath = join(folder, 'meta', '_journal.json');
+      const journal = JSON.parse(await readFile(journalPath, 'utf8')) as {
+        entries: { idx: number }[];
+      };
+      journal.entries = journal.entries.filter((entry) => entry.idx <= 4);
+      await writeFile(journalPath, JSON.stringify(journal));
+      await migrate(upgrade.db, { migrationsFolder: folder });
+
+      const before = await upgrade.db.execute<{ count: string }>(
+        sql`SELECT count(*) FROM pg_extension WHERE extname = 'vector'`,
+      );
+      expect(Number(before[0]?.count)).toBe(0);
+      await upgrade.db.insert(projects).values({ name: 'Upgrade', slug: 'upgrade' });
+
+      await runMigrations(upgrade.db);
+
+      const rows = await upgrade.db.select().from(projects);
+      expect(rows.map((row) => row.slug)).toEqual(['upgrade']);
+      const after = await upgrade.db.execute<{ count: string }>(
+        sql`SELECT count(*) FROM pg_extension WHERE extname = 'vector'`,
+      );
+      expect(Number(after[0]?.count)).toBe(1);
+    } finally {
+      await upgrade.close();
+    }
   });
 });
