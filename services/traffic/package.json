@@ -28,6 +28,7 @@
     "@lever/config": "workspace:*",
     "@lever/db": "workspace:*",
     "@lever/decision": "workspace:*",
+    "@lever/store": "workspace:*",
     "@testcontainers/postgresql": "12.2.1",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.0.5",

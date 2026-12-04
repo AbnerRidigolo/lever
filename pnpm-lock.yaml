@@ -845,6 +845,9 @@ importers:
       '@lever/decision':
         specifier: workspace:*
         version: link:../decision
+      '@lever/store':
+        specifier: workspace:*
+        version: link:../../apps/store
       '@testcontainers/postgresql':
         specifier: 12.2.1
         version: 12.2.1
