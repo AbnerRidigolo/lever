@@ -1,4 +1,4 @@
-import type { FlagValue, UserContext } from '@lever/schemas';
+import type { EventProperties, FlagValue, UserContext } from '@lever/schemas';
 
 /**
  * What the store needs from Lever (store plan, D1). Pages never import the SDK or the stub:
@@ -9,6 +9,11 @@ export interface LeverAdapter {
   getFlag<T extends FlagValue>(key: string, user: UserContext, defaultValue: T): Promise<T>;
   /** Variant key of the user, or `fallbackVariant` when there is none (AC-5.2). */
   getVariant(key: string, user: UserContext, fallbackVariant: string): Promise<string>;
+  /**
+   * Queues a business event for the collector (store-002, D2). Synchronous and never awaited:
+   * it must not delay the response (NFR-004). `user.id` is the id used by the evaluation.
+   */
+  track(name: string, user: UserContext, properties?: EventProperties): void;
   /** Seconds since the last valid configuration; null when there is none (stub). */
   configAgeSeconds(): number | null;
   /** Version of the configuration in use; null when there is none (stub). */

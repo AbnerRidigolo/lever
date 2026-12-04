@@ -45,6 +45,15 @@ export function withSafety(
       }
     },
 
+    track(name, user, properties) {
+      try {
+        adapter.track(name, user, properties);
+      } catch (error) {
+        // Only the event name and the error message: never the user or the properties.
+        logger.error({ eventName: name, error: messageOf(error) }, 'event tracking failed');
+      }
+    },
+
     configAgeSeconds() {
       try {
         return adapter.configAgeSeconds();

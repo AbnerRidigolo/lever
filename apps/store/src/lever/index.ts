@@ -29,6 +29,7 @@ async function createAdapter(): Promise<LeverAdapter> {
     const runtime = sdkRuntime({
       apiKey: env.LEVER_API_KEY,
       baseUrl: env.LEVER_DECISION_URL,
+      collectorUrl: env.LEVER_COLLECTOR_URL,
       logger,
     });
     // Only the first requests wait (up to SDK_READY_TIMEOUT_MS); then this resolves at once.
@@ -46,6 +47,9 @@ async function createAdapter(): Promise<LeverAdapter> {
     overrides,
     onExposure: (event) => {
       logExposure(logger, event);
+    },
+    onTrack: (eventName) => {
+      logger.debug({ eventName }, 'event not sent: stub adapter');
     },
   });
 }

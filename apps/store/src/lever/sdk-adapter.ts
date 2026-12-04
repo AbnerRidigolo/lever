@@ -8,7 +8,7 @@ import { logExposure } from './exposure';
 /** How long the first request waits for the configuration; after that, defaults are served. */
 export const SDK_READY_TIMEOUT_MS = 2_000;
 
-type SdkClient = Pick<LeverClient, 'getFlag' | 'getVariant' | 'getMetrics'>;
+type SdkClient = Pick<LeverClient, 'getFlag' | 'getVariant' | 'getMetrics' | 'track'>;
 
 /** Calls the typed overload of `getFlag` that matches the default value (sdk plan, D7). */
 function sdkFlag<T extends FlagValue>(
@@ -35,6 +35,9 @@ export function createSdkAdapter(client: SdkClient): LeverAdapter {
     getFlag: (key, user, defaultValue) => Promise.resolve(sdkFlag(client, key, user, defaultValue)),
     getVariant: (key, user, fallbackVariant) =>
       Promise.resolve(client.getVariant(key, user) ?? fallbackVariant),
+    track: (name, user, properties) => {
+      client.track(name, user, properties);
+    },
     configAgeSeconds() {
       const ageMs = client.getMetrics().configAgeMs;
       return ageMs === null ? null : ageMs / 1000;
@@ -57,6 +60,8 @@ export interface SdkRuntime {
 export function startSdk(options: {
   apiKey: string;
   baseUrl: string;
+  /** Collector for events and exposures; without it the client runs without `events`. */
+  collectorUrl?: string | undefined;
   logger: Logger;
   create?: typeof createLeverClient;
 }): SdkRuntime {
@@ -65,6 +70,7 @@ export function startSdk(options: {
     apiKey: options.apiKey,
     baseUrl: options.baseUrl,
     logger: options.logger,
+    ...(options.collectorUrl === undefined ? {} : { events: { url: options.collectorUrl } }),
   });
   client.onExposure((event) => {
     logExposure(options.logger, event);
@@ -84,6 +90,7 @@ type GlobalWithSdk = typeof globalThis & { [GLOBAL_KEY]?: SdkRuntime };
 export function sdkRuntime(options: {
   apiKey: string;
   baseUrl: string;
+  collectorUrl?: string | undefined;
   logger: Logger;
 }): SdkRuntime {
   const scope = globalThis as GlobalWithSdk;

@@ -27,6 +27,11 @@ export const storeEnvSchema = z
     LEVER_ADAPTER: z.enum(LEVER_ADAPTER_MODES).default('sdk'),
     LEVER_DECISION_URL: z.url().default('http://localhost:4000'),
     LEVER_API_KEY: optional(z.string().min(1)),
+    // Collector that receives the business events and the exposures (spec 002, store-002 D6).
+    // Without it the SDK runs without `events` and the store behaves as in phase 1.
+    LEVER_COLLECTOR_URL: optional(z.url()),
+    // Postgres where completed orders are stored (D6). Required where an order is placed.
+    DATABASE_URL: optional(z.string().min(1)),
     // Values forced for everyone by the stub adapter, e.g. {"flags":{"new-banner":true}}.
     LEVER_STUB_OVERRIDES: optional(stubOverridesJson),
     // Signs the fictitious account cookie (store plan, D4 and Q2).

@@ -14,6 +14,8 @@ export const STUB_CONFIG_VERSION = 1;
 export function createStubAdapter(options: {
   overrides: StubOverrides;
   onExposure: (event: ExposureEvent) => void;
+  /** Receives each event name, without the user id and the properties. */
+  onTrack?: (name: string) => void;
   now?: () => Date;
 }): LeverAdapter {
   const now = options.now ?? (() => new Date());
@@ -37,6 +39,11 @@ export function createStubAdapter(options: {
         timestamp: now().toISOString(),
       });
       return Promise.resolve(variantKey);
+    },
+
+    // Nothing is sent: the stub has no collector. The user id stays out of the log.
+    track(name) {
+      options.onTrack?.(name);
     },
 
     configAgeSeconds: () => null,

@@ -1,6 +1,10 @@
-import type { ExposureEvent, FlagValue, UserContext } from '@lever/schemas';
+import type { EventProperties, ExposureEvent, FlagValue, UserContext } from '@lever/schemas';
 import { createLeverClient, type LeverClient, type LeverClientMetrics } from '@lever/sdk';
 import { describe, expect, it } from 'vitest';
+
+import { withSafety } from '@/lever/decorate';
+import { createStubAdapter } from '@/lever/stub-adapter';
+import { EMPTY_OVERRIDES } from '@/lever/stub-overrides';
 
 import { createSdkAdapter, startSdk } from '@/lever/sdk-adapter';
 
@@ -24,7 +28,9 @@ function fakeClient(answers: {
   variant?: string | null;
   metrics?: Partial<LeverClientMetrics>;
   ready?: string;
+  trackThrows?: boolean;
 }) {
+  const tracked: { name: string; user: UserContext; properties?: EventProperties }[] = [];
   const exposureListeners: ((event: ExposureEvent) => void)[] = [];
   const calls: { key: string; user: UserContext; defaultValue: FlagValue }[] = [];
   const client = {
@@ -34,6 +40,10 @@ function fakeClient(answers: {
     },
     getVariant: () => (answers.variant === undefined ? null : answers.variant),
     getMetrics: () => ({ ...METRICS, ...answers.metrics }),
+    track: (name: string, user: UserContext, properties?: EventProperties) => {
+      if (answers.trackThrows === true) throw new Error('client exploded');
+      tracked.push({ name, user, ...(properties === undefined ? {} : { properties }) });
+    },
     onExposure: (listener: (event: ExposureEvent) => void) => {
       exposureListeners.push(listener);
       return () => undefined;
@@ -41,7 +51,7 @@ function fakeClient(answers: {
     ready: () => Promise.resolve(answers.ready ?? 'ready'),
     close: () => Promise.resolve(),
   } as unknown as LeverClient;
-  return { client, calls, exposureListeners };
+  return { client, calls, exposureListeners, tracked };
 }
 
 describe('SDK adapter (store plan T12)', () => {
@@ -89,6 +99,45 @@ describe('SDK adapter (store plan T12)', () => {
   });
 });
 
+describe('SDK adapter track (store-002 T1)', () => {
+  it('002/AC-10.1: sdk adapter forwards track with the same user', () => {
+    const { client, tracked } = fakeClient({});
+    createSdkAdapter(client).track('add_to_cart', USER, { productId: 'p-1', quantity: 2 });
+    expect(tracked).toEqual([
+      { name: 'add_to_cart', user: USER, properties: { productId: 'p-1', quantity: 2 } },
+    ]);
+  });
+
+  it('002/AC-10.4: track never throws through withSafety, even when the client throws', () => {
+    const { client } = fakeClient({ trackThrows: true });
+    const { logger, lines } = captureLogger();
+    const safe = withSafety(createSdkAdapter(client), {
+      logger,
+      observer: { evaluated: () => undefined, failed: () => undefined },
+    });
+    expect(() => {
+      safe.track('purchase', USER, { orderId: 'LV-00000001' });
+    }).not.toThrow();
+    expect(lines[0]).toMatchObject({ eventName: 'purchase', error: 'client exploded' });
+    expect(JSON.stringify(lines)).not.toContain(USER.id);
+  });
+
+  it('stub adapter track logs without the user id', () => {
+    const { logger, lines } = captureLogger();
+    const stub = createStubAdapter({
+      overrides: EMPTY_OVERRIDES,
+      onExposure: () => undefined,
+      onTrack: (eventName) => {
+        logger.debug({ eventName }, 'event not sent: stub adapter');
+      },
+    });
+    stub.track('page_view', USER, { path: '/' });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ eventName: 'page_view' });
+    expect(JSON.stringify(lines)).not.toContain(USER.id);
+  });
+});
+
 describe('SDK start-up', () => {
   function start(ready: string) {
     const fake = fakeClient({ ready });
@@ -130,6 +179,46 @@ describe('SDK start-up', () => {
     });
     expect(lines[0]).toMatchObject({ msg: 'exposure', variantKey: 'multi-step' });
     expect(JSON.stringify(lines)).not.toContain(USER.id);
+  });
+
+  it('002/AC-10.3: startSdk passes the collector url as events options', () => {
+    const { logger } = captureLogger();
+    const received: unknown[] = [];
+    const fake = fakeClient({});
+    startSdk({
+      apiKey: 'lvr_dev_fictitious',
+      baseUrl: 'http://localhost:4102',
+      collectorUrl: 'http://localhost:4100',
+      logger,
+      create: (options) => {
+        received.push(options);
+        return fake.client;
+      },
+    });
+    startSdk({
+      apiKey: 'lvr_dev_fictitious',
+      baseUrl: 'http://localhost:4102',
+      logger,
+      create: (options) => {
+        received.push(options);
+        return fake.client;
+      },
+    });
+    expect(received[0]).toMatchObject({ events: { url: 'http://localhost:4100' } });
+    expect(received[1]).not.toHaveProperty('events');
+  });
+
+  it('002/AC-10.3: exposures still reach the onExposure log listener', () => {
+    const { exposureListeners, lines } = start('ready');
+    exposureListeners[0]?.({
+      type: 'exposure',
+      experimentKey: 'checkout-layout',
+      variantKey: 'one-page',
+      userId: USER.id,
+      configVersion: 3,
+      timestamp: '2026-11-04T12:00:00.000Z',
+    });
+    expect(lines[0]).toMatchObject({ msg: 'exposure', experimentKey: 'checkout-layout' });
   });
 
   it('AC-5.5: with the decision service down, the real SDK serves defaults', async () => {
