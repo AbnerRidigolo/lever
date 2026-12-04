@@ -46,6 +46,10 @@ export const trafficScenarioSchema = z
     users: z.int().min(1).max(10_000_000),
     experimentKey: z.string().min(1),
     environment: z.enum(['development', 'production']),
+    /** Attributes every synthetic user carries, for segment targeting (no personal data). */
+    attributes: z
+      .record(z.string().min(1).max(128), z.union([z.string().max(256), z.number(), z.boolean()]))
+      .default({}),
     baseline: baselineSchema,
     revenue: z.object({
       distribution: z.literal('lognormal'),
