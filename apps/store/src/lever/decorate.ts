@@ -1,6 +1,8 @@
 import { resourceKeySchema } from '@lever/schemas';
 import type { Logger } from 'pino';
 
+import { safeErrorInfo } from '@/server/error-info';
+
 import { sameFlagType, type EvaluationObserver, type LeverAdapter } from './adapter';
 
 function messageOf(error: unknown): string {
@@ -49,8 +51,8 @@ export function withSafety(
       try {
         adapter.track(name, user, properties);
       } catch (error) {
-        // Only the event name and the error message: never the user or the properties.
-        logger.error({ eventName: name, error: messageOf(error) }, 'event tracking failed');
+        // Only the event name and the error name: never the user, the properties or the message.
+        logger.error({ eventName: name, ...safeErrorInfo(error) }, 'event tracking failed');
       }
     },
 

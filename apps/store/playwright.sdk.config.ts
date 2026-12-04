@@ -34,6 +34,8 @@ export default defineConfig({
         LEVER_ADAPTER: 'sdk',
         LEVER_DECISION_URL: DECISION_URL,
         LEVER_API_KEY: E2E_API_KEY,
+        // Orders are written to store_orders, migrated by e2e/prepare.ts (store-002 D6).
+        DATABASE_URL: SDK_E2E_DATABASE_URL,
         LEVER_STUB_OVERRIDES: '',
         LOG_LEVEL: 'warn',
       },

@@ -69,8 +69,11 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
 
   const identity = await getIdentity();
   const result = await placeOrder(
-    { db: storeDb(), track: trackEvent, cookies: await cookies(), logger },
+    { getDb: storeDb, track: trackEvent, cookies: await cookies(), logger },
     { cart, contact: draft.contact, delivery: draft.delivery, layout, userId: identity.user.id },
   );
-  redirect(result.status === 'placed' ? '/checkout/confirmation' : '/checkout?error=persist');
+  if (result.status === 'placed') redirect('/checkout/confirmation');
+  // Keep what was typed (the draft is not the cart); the cart cookie stays as it was.
+  await writeDraft(draft);
+  redirect('/checkout?error=persist');
 }

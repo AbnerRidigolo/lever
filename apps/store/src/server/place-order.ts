@@ -13,6 +13,7 @@ import {
   type LastOrder,
 } from './checkout';
 import { cookieOptions, COOKIES, type StoreCookieOptions } from './cookies';
+import { safeErrorInfo } from './error-info';
 import { persistOrder } from './orders';
 
 /** The part of the Next.js cookie store the checkout writes to. */
@@ -22,7 +23,8 @@ export interface CookieWriter {
 }
 
 export interface PlaceOrderDeps {
-  db: Database;
+  /** Resolved inside the checkout, so a missing DATABASE_URL is a persist failure. */
+  getDb: () => Database;
   /** Queues a business event for the identity of the request. Synchronous, never awaited. */
   track: (name: string, properties: EventProperties) => void;
   cookies: CookieWriter;
@@ -33,20 +35,6 @@ export interface PlaceOrderDeps {
 
 export type PlaceOrderResult =
   { status: 'placed'; order: LastOrder } | { status: 'persist_failed' };
-
-/**
- * Only what is safe to log from a failed insert. The message of a Drizzle error carries the
- * query parameters (name and address), so it is never logged.
- */
-function safeErrorInfo(error: unknown): { errorName: string; code?: string } {
-  let current: unknown = error;
-  for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
-    const code: unknown = (current as { code?: unknown }).code;
-    if (typeof code === 'string') return { errorName: current.name, code };
-    current = current.cause;
-  }
-  return { errorName: error instanceof Error ? error.name : 'unknown' };
-}
 
 /**
  * Completes the checkout in the order of store-002 D5: INSERT into `store_orders`, then the
@@ -74,7 +62,7 @@ export async function placeOrder(
   let order: LastOrder;
   try {
     const { orderId } = await persistOrder(
-      deps.db,
+      deps.getDb(),
       {
         order: drafted,
         cart: input.cart,

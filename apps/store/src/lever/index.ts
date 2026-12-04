@@ -9,7 +9,6 @@ import { storeMetrics } from '@/server/metrics';
 
 import type { LeverAdapter } from './adapter';
 import { withSafety } from './decorate';
-import { logExposure } from './exposure';
 import {
   CHECKOUT_CONTROL,
   CHECKOUT_LAYOUT_EXPERIMENT,
@@ -18,7 +17,7 @@ import {
   type CheckoutLayout,
 } from './keys';
 import { createSdkAdapter, sdkRuntime } from './sdk-adapter';
-import { createStubAdapter } from './stub-adapter';
+import { createLoggingStubAdapter } from './stub-adapter';
 import { mergeOverrides, stubOverridesSchema } from './stub-overrides';
 
 /** Adapter of the configured mode, without the safety wrapper (store plan, D1). */
@@ -43,15 +42,7 @@ async function createAdapter(): Promise<LeverAdapter> {
     env.LEVER_STUB_OVERRIDES,
     parseJsonCookie(stubOverridesSchema, cookieStore.get(COOKIES.stubOverrides)?.value),
   );
-  return createStubAdapter({
-    overrides,
-    onExposure: (event) => {
-      logExposure(logger, event);
-    },
-    onTrack: (eventName) => {
-      logger.debug({ eventName }, 'event not sent: stub adapter');
-    },
-  });
+  return createLoggingStubAdapter(overrides, logger);
 }
 
 /** Lever for the current request: the configured adapter, wrapped by `withSafety`. */

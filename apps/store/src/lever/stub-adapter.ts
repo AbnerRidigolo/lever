@@ -1,6 +1,8 @@
 import type { ExposureEvent } from '@lever/schemas';
+import type { Logger } from 'pino';
 
 import { sameFlagType, type LeverAdapter } from './adapter';
+import { logExposure } from './exposure';
 import type { StubOverrides } from './stub-overrides';
 
 /** Fictitious config version of the stub: the minimum accepted by `configVersionSchema`. */
@@ -49,4 +51,20 @@ export function createStubAdapter(options: {
     configAgeSeconds: () => null,
     configVersion: () => null,
   };
+}
+
+/**
+ * The stub as the store runs it: exposures become a log line (without the user id) and tracked
+ * events are not sent, only logged by name at debug level.
+ */
+export function createLoggingStubAdapter(overrides: StubOverrides, logger: Logger): LeverAdapter {
+  return createStubAdapter({
+    overrides,
+    onExposure: (event) => {
+      logExposure(logger, event);
+    },
+    onTrack: (eventName) => {
+      logger.debug({ eventName }, 'event not sent: stub adapter');
+    },
+  });
 }

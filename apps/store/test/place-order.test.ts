@@ -1,10 +1,11 @@
-import { storeOrders } from '@lever/db';
+import { createDb, storeOrders } from '@lever/db';
 import type { EventProperties } from '@lever/schemas';
+import type { Database } from '@lever/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { findProductById, listProducts } from '@/catalog/catalog';
-import { createSdkAdapter } from '@/lever/sdk-adapter';
+import type { LeverAdapter } from '@/lever/adapter';
 import { withSafety } from '@/lever/decorate';
 import { viewCart } from '@/server/cart';
 import type { Contact, Delivery } from '@/server/checkout';
@@ -30,16 +31,20 @@ interface Tracked {
   properties: EventProperties | undefined;
 }
 
-/** The real SDK adapter over a client that only records, wrapped as in `getLever`. */
+/** A typed adapter that only records tracked events, wrapped as in `getLever`. */
 function capturingLever() {
   const tracked: Tracked[] = [];
   const { logger, lines } = captureLogger();
-  const client = {
-    track: (name: string, user: { id: string }, properties?: EventProperties) => {
+  const adapter: LeverAdapter = {
+    getFlag: (_key, _user, defaultValue) => Promise.resolve(defaultValue),
+    getVariant: (_key, _user, fallback) => Promise.resolve(fallback),
+    track: (name, user, properties) => {
       tracked.push({ name, userId: user.id, properties });
     },
+    configAgeSeconds: () => null,
+    configVersion: () => null,
   };
-  const lever = withSafety(createSdkAdapter(client as never), {
+  const lever = withSafety(adapter, {
     logger,
     observer: { evaluated: () => undefined, failed: () => undefined },
   });
@@ -61,11 +66,15 @@ function cartView() {
   return viewCart([{ productId: first.id, quantity: 2 }], findProductById);
 }
 
-function run(options: { newNumber: () => string; layout?: 'one-page' | 'multi-step' }) {
+function run(options: {
+  newNumber: () => string;
+  layout?: 'one-page' | 'multi-step';
+  getDb?: () => Database;
+}) {
   const lever = capturingLever();
   const cookies = cookieJar();
   const deps = {
-    db: database.db(),
+    getDb: options.getDb ?? database.db,
     track: (name: string, properties: EventProperties) => {
       lever.lever.track(name, USER, properties);
     },
@@ -165,5 +174,38 @@ describe('placeOrder (store-002 T3)', () => {
       expect(everything).not.toContain(contact.city);
     }
     expect(failing.lines.some((line) => line.msg === 'order could not be stored')).toBe(true);
+  });
+
+  it('002/AC-10.2: a DB factory that throws (no DATABASE_URL) is a persist failure', async () => {
+    const failing = run({
+      newNumber: () => 'LV-GGGGGGG2',
+      getDb: () => {
+        throw new Error('DATABASE_URL is required to place an order');
+      },
+    });
+    expect(await failing.result).toEqual({ status: 'persist_failed' });
+    expect(failing.writes).toEqual([]);
+    expect(failing.tracked).toEqual([
+      {
+        name: 'checkout_error',
+        userId: USER.id,
+        properties: { layout: 'one-page', reason: 'persist_failed' },
+      },
+    ]);
+    expect(failing.lines.some((line) => line.msg === 'order could not be stored')).toBe(true);
+  });
+
+  it('002/AC-10.2: a persist failure that is not a collision is handled the same way', async () => {
+    // A real pool that was closed: the driver throws a generic error on the first query.
+    const closed = createDb(database.url(), { maxConnections: 1 });
+    await closed.close();
+    const failing = run({ newNumber: () => 'LV-HHHHHHH2', getDb: () => closed.db });
+    expect(await failing.result).toEqual({ status: 'persist_failed' });
+    expect(failing.writes).toEqual([]);
+    expect(failing.tracked.map((event) => event.name)).toEqual(['checkout_error']);
+    const logged = JSON.stringify(failing.lines);
+    expect(logged).not.toContain(contact.name);
+    expect(logged).not.toContain(contact.address);
+    expect(logged).not.toContain(contact.city);
   });
 });

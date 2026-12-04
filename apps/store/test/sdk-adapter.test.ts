@@ -3,7 +3,7 @@ import { createLeverClient, type LeverClient, type LeverClientMetrics } from '@l
 import { describe, expect, it } from 'vitest';
 
 import { withSafety } from '@/lever/decorate';
-import { createStubAdapter } from '@/lever/stub-adapter';
+import { createLoggingStubAdapter } from '@/lever/stub-adapter';
 import { EMPTY_OVERRIDES } from '@/lever/stub-overrides';
 
 import { createSdkAdapter, startSdk } from '@/lever/sdk-adapter';
@@ -118,23 +118,19 @@ describe('SDK adapter track (store-002 T1)', () => {
     expect(() => {
       safe.track('purchase', USER, { orderId: 'LV-00000001' });
     }).not.toThrow();
-    expect(lines[0]).toMatchObject({ eventName: 'purchase', error: 'client exploded' });
+    expect(lines[0]).toMatchObject({ eventName: 'purchase', errorName: 'Error' });
+    expect(JSON.stringify(lines)).not.toContain('client exploded');
     expect(JSON.stringify(lines)).not.toContain(USER.id);
   });
 
   it('stub adapter track logs without the user id', () => {
     const { logger, lines } = captureLogger();
-    const stub = createStubAdapter({
-      overrides: EMPTY_OVERRIDES,
-      onExposure: () => undefined,
-      onTrack: (eventName) => {
-        logger.debug({ eventName }, 'event not sent: stub adapter');
-      },
-    });
+    const stub = createLoggingStubAdapter(EMPTY_OVERRIDES, logger);
     stub.track('page_view', USER, { path: '/' });
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ eventName: 'page_view' });
+    expect(lines[0]).toMatchObject({ eventName: 'page_view', msg: 'event not sent: stub adapter' });
     expect(JSON.stringify(lines)).not.toContain(USER.id);
+    expect(JSON.stringify(lines)).not.toContain('/');
   });
 });
 
