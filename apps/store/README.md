@@ -15,6 +15,7 @@ Variáveis (no `.env` da raiz, com valores fictícios no `.env.example`):
 - `LEVER_ADAPTER`: `sdk` (padrão) usa o `@lever/sdk` contra o serviço de decisão; `stub` roda a loja sozinha, servindo os valores padrão. O `.env.example` vem com `stub`, para a loja subir sem key.
 - `LEVER_DECISION_URL` e `LEVER_API_KEY`: para o SDK (a key é obrigatória com `sdk`). A key é de `development`, porque o `checkout-layout` só roda lá no seed. Ela é criada no console ou com `pnpm --filter @lever/decision api-key:create -- --env development --name store`.
 - `LEVER_COLLECTOR_URL` (opcional): coletor que recebe os eventos de negócio e as exposições (spec 002). Sem ela, o SDK roda sem a opção `events` e a loja se comporta como na fase 1.
+- `NEXT_MANUAL_SIG_HANDLE=1`: obrigatória para o `SIGTERM` esvaziar a fila de eventos (veja "Encerramento"). O script `start` já a define; quem sobe a loja por outro caminho (`pnpm dev`, contêiner, infra) deve defini-la. Só `1` e `true` valem.
 - `DATABASE_URL`: Postgres onde os pedidos concluídos são gravados (`store_orders`). Obrigatória para concluir um pedido, também com o stub; sem ela, o checkout mostra o erro e o carrinho fica intacto.
 - `LEVER_STUB_OVERRIDES`: valores que o stub serve para todos, como `{"flags":{"new-banner":true}}`.
 
@@ -44,8 +45,10 @@ Todos os eventos saem do servidor, por `trackEvent` (`src/lever/events.ts`): usa
 
 - **Pedidos:** a ação do checkout grava a linha completa em `store_orders` (status `pending_etl`, lida pelo ETL do `services/pipeline`) antes de enfileirar o `purchase` e de mexer nos cookies. Se o `INSERT` falhar, o carrinho fica intacto, o usuário vê o erro e não existe `purchase`. O formulário pede a UF porque o ETL a exige.
 - **Exposições:** com `LEVER_COLLECTOR_URL`, o SDK enfileira sozinho a primeira exposição de cada usuário e variante do `checkout-layout`; o SDK não emite exposição para flags.
+- **Lacuna conhecida (AC-10.3, `new-banner`):** a spec pede exposições do `checkout-layout` e da flag `new-banner`, mas o SDK só emite exposição em `getVariant`, nunca em `getFlag`. Logo, as exposições de `new-banner` não chegam ao coletor. A loja não altera o SDK; a decisão é do autor (emendar o AC-10.3 para exposições de experimentos, ou abrir uma tarefa de exposição de flags no SDK). O E2E marca o caso com `test.fixme` em `e2e/sdk/events.spec.ts`; só o `checkout-layout` é verificado.
+- **`checkout_start` conta em dobro:** uma recarga antes do primeiro salvamento, ou a volta do carrinho, conta de novo. Aceito: nenhuma métrica do seed usa `checkout_start` e as de conversão são por usuário. Para contagem de funil exata, seria preciso deduplicar (por exemplo com um cookie de vida curta).
 - **Métricas:** `lever_store_sdk_events_total{outcome="enqueued|sent|retried|dropped|rejected"}`, `lever_store_sdk_event_queue_size` (zero sem coletor) e `lever_store_orders_total{outcome="persisted|failed"}`.
-- **Encerramento:** no `SIGTERM`, a loja chama `client.close()` e esvazia a fila de eventos (prazo `closeTimeoutMs` do SDK). O `next start` tem um handler próprio que sai antes do envio terminar; por isso o script `start` define `NEXT_MANUAL_SIG_HANDLE=1`, e o handler da loja sai depois do envio. Quem sobe a loja por outro caminho precisa definir a mesma variável.
+- **Encerramento:** no `SIGTERM`, a loja chama `client.close()` e esvazia a fila de eventos (prazo `closeTimeoutMs` do SDK). O `next start` tem um handler próprio que sai antes do envio terminar; por isso o script `start` define `NEXT_MANUAL_SIG_HANDLE=1`, e o handler da loja sai depois do envio. Quem sobe a loja por outro caminho precisa definir a mesma variável: sem ela, e com `LEVER_COLLECTOR_URL` definida no modo `sdk`, a loja registra no início um aviso (`events still queued at shutdown may be lost`). A sintaxe `NEXT_MANUAL_SIG_HANDLE=1 node ...` do script `start` é de shell POSIX; no Windows, defina a variável antes ou use WSL.
 
 ## Testes
 

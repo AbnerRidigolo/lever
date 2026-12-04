@@ -69,7 +69,7 @@ describe('store-002 D7: event delivery and order metrics', () => {
     queueSize: 3,
   };
 
-  it('002/AC-10.3: /metrics exposes enqueued, sent, retried and dropped events and the queue size', async () => {
+  it('store-002 section 11: /metrics exposes enqueued, sent, retried and dropped events and the queue size', async () => {
     let snapshot: EventDeliveryMetrics | null = EVENTS;
     storeMetrics().setEventSource({ eventMetrics: () => snapshot });
 
@@ -86,7 +86,7 @@ describe('store-002 D7: event delivery and order metrics', () => {
     storeMetrics().setEventSource({ eventMetrics: () => null });
   });
 
-  it('002/AC-10.3: the counters follow the SDK without double counting and the queue size is a gauge', async () => {
+  it('store-002 section 11: the counters follow the SDK without double counting and the queue size is a gauge', async () => {
     const metrics = fresh();
     let snapshot: EventDeliveryMetrics | null = EVENTS;
     metrics.setEventSource({ eventMetrics: () => snapshot });
@@ -102,7 +102,7 @@ describe('store-002 D7: event delivery and order metrics', () => {
     expect(grown).toContain('lever_store_sdk_event_queue_size 0');
   });
 
-  it('002/AC-10.3: without events (stub, or no collector) the counters stay at zero and the queue is empty', async () => {
+  it('store-002 section 11: without events (stub, or no collector) the counters stay at zero and the queue is empty', async () => {
     const metrics = fresh();
     metrics.setEventSource({ eventMetrics: () => null });
     const text = await metrics.registry.metrics();

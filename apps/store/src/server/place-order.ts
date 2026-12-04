@@ -42,6 +42,9 @@ export type PlaceOrderResult =
  * Completes the checkout in the order of store-002 D5: INSERT into `store_orders`, then the
  * `purchase` event, then the cookies. A failed INSERT tracks `checkout_error` and leaves every
  * cookie as it was, so the cart is kept and no `purchase` exists for an order that does not.
+ * `track` is called right after the INSERT, but `trackEvent` resolves the identity before it
+ * enqueues, so the SDK may enqueue after the cookies are set; the invariant (no `purchase`
+ * without a stored order) holds either way.
  */
 export async function placeOrder(
   deps: PlaceOrderDeps,

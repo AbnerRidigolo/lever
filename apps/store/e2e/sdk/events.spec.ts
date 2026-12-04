@@ -148,6 +148,16 @@ test('002/AC-10.2: the order appears in store_orders as pending_etl', async () =
   }
 });
 
+// KNOWN GAP (AC-10.3): the spec asks for exposures of the experiment `checkout-layout` AND of
+// the flag `new-banner`. The SDK emits exposures only from `getVariant`, never from `getFlag`
+// (packages/sdk/src/client.ts), so `new-banner` exposures cannot reach the collector and this
+// test covers `checkout-layout` only. The fix is the author's call: amend AC-10.3 to experiment
+// exposures, or add flag exposures to the SDK. The `new-banner` check is the fixme below.
+test.fixme('002/AC-10.3: new-banner flag exposure reaches the collector', async () => {
+  // Reason: the SDK emits no exposure for flags (getFlag), pending the author's decision (I1).
+  // Intentionally empty until the SDK or the spec changes.
+});
+
 test('002/AC-10.3: checkout-layout exposure reaches the collector', async ({
   browser,
   request,
@@ -174,6 +184,8 @@ test('002/AC-10.4: p95 of store pages with events on stays within 5 ms of events
   request,
 }) => {
   test.setTimeout(120_000);
+  // The product page is the worst case among the store pages: it sends two events per view
+  // (page_view and product_view), the other pages send one.
   const route = `/products/${FIRST_PRODUCT.slug}`;
   const headers = { cookie: `lever_uid=${SESSION_UID}` };
   const timed = async (base: string): Promise<number> => {
