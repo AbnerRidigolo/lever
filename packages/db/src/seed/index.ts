@@ -12,6 +12,7 @@ import {
   flagEnvironments,
   flags,
   metrics,
+  products,
   projectMembers,
   projects,
   users,
@@ -28,7 +29,9 @@ import {
   seedMetrics,
   seedProject,
 } from './data.js';
+import { generateCatalog } from './catalog.js';
 
+export * from './catalog.js';
 export * from './data.js';
 
 function fixedId(ids: Record<string, string>, key: string, what: string): string {
@@ -44,10 +47,12 @@ const metricId = (key: string) => fixedId(SEED_IDS.metrics, key, 'metric');
 const experimentMetricId = (key: string) =>
   fixedId(SEED_IDS.checkoutLayoutMetrics, key, 'experiment metric');
 
+const CATALOG_BATCH_SIZE = 500;
+
 /**
  * Inserts the demo project, its environments, an admin, the `new-banner` flag and the
  * `checkout-layout` experiment with its sample-size plan, the demo metrics and their
- * attachment to the experiment. Idempotent: rows that already exist are left untouched.
+ * attachment to the experiment, and the synthetic catalog (003/AC-1.1). Idempotent: rows that already exist are left untouched.
  */
 export async function seed(db: Database): Promise<void> {
   await db.transaction(async (tx) => {
@@ -224,5 +229,17 @@ export async function seed(db: Database): Promise<void> {
         })),
       ])
       .onConflictDoNothing();
+
+    const catalog = generateCatalog();
+    for (let start = 0; start < catalog.length; start += CATALOG_BATCH_SIZE) {
+      await tx
+        .insert(products)
+        .values(
+          catalog
+            .slice(start, start + CATALOG_BATCH_SIZE)
+            .map((product) => ({ ...product, projectId: seedProject.id })),
+        )
+        .onConflictDoNothing();
+    }
   });
 }
