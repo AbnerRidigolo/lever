@@ -2,7 +2,7 @@
 
 | Campo         | Valor |
 | ------------- | ----- |
-| Status        | Rascunho, aguardando o autor responder as questões da seção 13 |
+| Status        | Aprovada pelo autor em 04/12/2026 (Q1 a Q9 como recomendado, D = 64; ver seção 13) |
 | Fase          | 3 de 5 |
 | Depende de    | Spec 002 concluída, inclusive a estatística do autor em `packages/stats` (o experimento de recomendação é analisado por ela) e a métrica `ratio` (CTR) |
 | Pronta quando | dois modelos de recomendação competem num experimento real na loja, e o console mostra o resultado do experimento (CTR e conversão por variante) calculado pelo pipeline da spec 002 |
@@ -19,13 +19,14 @@ A fase 2 mede o efeito de uma mudança. A fase 3 coloca no lugar da "mudança" u
 
 **Dentro**
 
-- Catálogo de produtos no Postgres, com o seed da loja como fonte (hoje ele é um JSON só da loja).
+- Catálogo de produtos no Postgres, por projeto, com ~2.000 produtos sintéticos gerados de forma determinística e carregados pelo seed (Q1, Q6). Hoje o catálogo é um JSON de 24 produtos só da loja.
 - Features de treino (offline, no Iceberg) e de serving (online, no Postgres), saídas do mesmo modelo dbt.
 - Treino em Python (`ml/`): two-tower (PyTorch) e ranqueador (LightGBM LambdaRank), exportados para ONNX, com métricas offline.
 - Registro de modelos: artefatos ONNX no armazenamento S3 local (SeaweedFS) e metadados no Postgres, com status.
 - Publicação de embeddings de produtos no pgvector com índice HNSW.
 - Serviço de recomendação (`services/recommendation`): busca de candidatos, ranqueamento em ONNX, fallback e observabilidade.
-- Ligação entre variante de experimento e versão de modelo, para que o experimento escolha o modelo.
+- Ligação entre variante de experimento e versão de modelo numa tabela de associação, para que o experimento escolha o modelo (Q2).
+- Promoção manual de uma versão para `production` no console, com confirmação e auditoria (Q8).
 - Loja: vitrine "Recomendados para você" e eventos de impressão e clique, com CTR analisável pela spec 002.
 - Gerador de tráfego com preferências latentes que um modelo consiga aprender, para a demo ter efeito real.
 - Dashboard `Lever / Recomendação`.
@@ -38,13 +39,15 @@ A fase 2 mede o efeito de uma mudança. A fase 3 coloca no lugar da "mudança" u
 - Recomendação em tempo real a partir da sessão (features atualizadas por evento). As features online são atualizadas em lote.
 - Camadas de experimentos mutuamente exclusivos (spec própria, 002/Q8).
 - Busca textual, filtros por categoria na vitrine e explicação da recomendação ao usuário.
+- API de ingestão de catálogo: nesta fase o catálogo entra só pelo seed (Q6).
+- Regras de negócio configuráveis por projeto (K, janela de exclusão de comprados): ficam fixas nesta fase (Q9).
 - Bandits e alocação adaptativa de tráfego.
 
 ## 3. Atores
 
 | Ator                   | Descrição |
 | ---------------------- | --------- |
-| Editor                 | Registra versões de modelo como candidatas e as associa às variantes de um experimento |
+| Editor                 | Registra versões de modelo como candidatas, as associa às variantes de um experimento e promove uma versão para `production` no console |
 | Leitor                 | Consulta o registro de modelos e o resultado do experimento |
 | App cliente            | Pede recomendações ao serviço e envia impressões e cliques (aqui, a loja) |
 | Job de treino          | Script Python que lê as features offline, treina, avalia e publica no registro |
@@ -57,7 +60,7 @@ A fase 2 mede o efeito de uma mudança. A fase 3 coloca no lugar da "mudança" u
 
 Como engenheiro de ML, quero produtos e features num lugar só, iguais no treino e no serving.
 
-- **AC-1.1** Os produtos da loja existem numa tabela `products` do Postgres, carregada pelo seed a partir do mesmo arquivo que a loja usa hoje; o id (`prd-NNNN`) não muda.
+- **AC-1.1** Os produtos existem numa tabela `products` do Postgres, por projeto (Q6), carregada pelo seed com ~2.000 produtos sintéticos de um gerador determinístico com semente fixa (Q1). O formato do id (`prd-NNNN`) não muda, e os 24 produtos atuais da loja mantêm os seus ids. Mesma semente, mesmo catálogo.
 - **AC-1.2** Um modelo dbt gera as features de usuário e de produto (seção 8.2) a partir da silver da spec 002. A mesma consulta alimenta a tabela offline (Iceberg) e a carga da tabela online (Postgres).
 - **AC-1.3** Para um mesmo usuário e um mesmo `data_through`, as features online e offline são idênticas (teste de paridade em amostra de usuários).
 - **AC-1.4** A carga online é idempotente e registra o `data_through` de que saiu. O serviço expõe a idade das features em métrica.
@@ -67,8 +70,8 @@ Como engenheiro de ML, quero produtos e features num lugar só, iguais no treino
 
 Como engenheiro de ML, quero treinar o two-tower e o ranqueador com um comando e saber se o modelo novo é melhor offline.
 
-- **AC-2.1** `pnpm ml:train -- --model two-tower|ranker` (que chama o Python em `ml/`) lê as features offline, treina com semente fixa e grava o artefato ONNX e as métricas offline.
-- **AC-2.2** Métricas offline mínimas: recall@K do two-tower (K = número de candidatos) e NDCG@10 do ranqueador, medidos no conjunto de validação temporal, comparados com a linha de base de popularidade.
+- **AC-2.1** `pnpm ml:train -- --model two-tower|ranker` (que chama o Python em `ml/`) lê as features offline, treina com semente fixa e grava o artefato ONNX e as métricas offline. O ranqueador é LightGBM LambdaRank exportado para ONNX via `onnxmltools` (Q7).
+- **AC-2.2** Métricas offline mínimas: recall@200 do two-tower (K = 200 candidatos, Q9) e NDCG@10 do ranqueador, medidos no conjunto de validação temporal, comparados com a linha de base de popularidade.
 - **AC-2.3** O ONNX exportado reproduz a saída do modelo Python com erro absoluto abaixo de 1e-4 em 1.000 exemplos fixos; o teste roda no Node com onnxruntime-node lendo as fixtures geradas pelo Python.
 - **AC-2.4** Treinar duas vezes com a mesma semente e os mesmos dados produz as mesmas métricas offline (tolerância 1e-6).
 - **AC-2.5** Nos dados sintéticos com preferência latente (US-7), o modelo treinado supera a linha de base de popularidade em NDCG@10.
@@ -82,23 +85,24 @@ Como editor, quero saber quais versões existem, com que métricas e qual está 
 - **AC-3.3** O artefato no registro é imutável: o serviço recusa carregar um modelo cujo hash não confere, e registra o erro.
 - **AC-3.4** Mudar status, associar uma versão a uma variante ou publicar embeddings gera registro de auditoria, como no AC-6.1 da spec 001.
 - **AC-3.5** O console lista as versões com métricas offline e status, e mostra em qual experimento cada uma está.
+- **AC-3.7** O editor promove uma versão `in_experiment` para `production` no console, com confirmação explícita; a promoção arquiva a `production` anterior do mesmo tipo e ambiente e gera registro de auditoria (Q8). Leitor não promove (403).
 - **AC-3.6** Uma versão cujo schema de features não bate com o das features online em uso não pode sair de `candidate`.
 
 ### US-4 — Embeddings no pgvector
 
 Como plataforma, quero buscar os produtos mais próximos do perfil de um usuário em milissegundos.
 
-- **AC-4.1** Publicar uma versão do two-tower grava os embeddings de todos os produtos em `product_embeddings`, chaveados pela versão do modelo, com índice HNSW de distância de cosseno.
+- **AC-4.1** Publicar uma versão do two-tower grava os embeddings de todos os produtos em `product_embeddings`, chaveados pela versão do modelo, numa coluna `vector(64)` (D = 64, Q5) com índice HNSW de distância de cosseno. Embedding com outra dimensão é recusado.
 - **AC-4.2** Duas versões de two-tower convivem: cada uma consulta só os próprios embeddings.
-- **AC-4.3** A busca de candidatos devolve até K produtos (seção 8.1) e o recall da busca HNSW contra a busca exata fica acima de 0,95 no catálogo de teste.
-- **AC-4.4** A extensão `vector` é habilitada por migration.
+- **AC-4.3** A busca de candidatos devolve até K = 200 produtos (seção 8.3) e o recall da busca HNSW contra a busca exata fica acima de 0,95 no catálogo de teste.
+- **AC-4.4** A extensão `vector` é habilitada por migration (`CREATE EXTENSION IF NOT EXISTS vector`).
 
 ### US-5 — Servir recomendações
 
 Como app cliente, quero uma lista ordenada de produtos para um usuário, rápida e que nunca quebre a página.
 
 - **AC-5.1** `POST /v1/recommendations` com API key válida, `userId`, `slot`, `limit` e `modelVersion` (opcional) responde 200 com até `limit` produtos ordenados, a versão de modelo usada e um `recommendationId`.
-- **AC-5.2** O fluxo é: features online do usuário → torre de usuário em ONNX → busca no pgvector → features dos candidatos → ranqueador em ONNX → corte. Os produtos que o usuário comprou nos últimos 30 dias saem da lista (seção 8.3, a confirmar).
+- **AC-5.2** O fluxo é: features online do usuário → torre de usuário em ONNX → busca no pgvector → features dos candidatos → ranqueador em ONNX → corte. Os K = 200 candidatos passam ao ranqueador, e os produtos que o usuário comprou nos últimos 30 dias saem da lista (seção 8.3, Q9).
 - **AC-5.3** Usuário sem features (novo ou anônimo) recebe a lista de fallback por popularidade, e a resposta indica `fallback: 'cold_start'`.
 - **AC-5.4** Se o modelo falhar, estourar o tempo limite ou não estiver carregado, a resposta é a lista de popularidade com `fallback: 'error'` e 200; o erro vai para log e métrica, nunca para a loja.
 - **AC-5.5** O ambiente vem da API key, como no AC-2.4 da spec 002. API key inválida responde 401 no formato de `packages/schemas/errors.ts`.
@@ -109,10 +113,10 @@ Como app cliente, quero uma lista ordenada de produtos para um usuário, rápida
 
 Como autor do projeto, quero que o Lever decida qual modelo cada usuário vê e meça qual é melhor.
 
-- **AC-6.1** O editor associa cada variante de um experimento a uma versão de modelo (par two-tower + ranqueador). Ao entrar em `running`, as versões associadas passam a `in_experiment`; a associação não muda com o experimento em `running`, como os pesos no AC-3.6 da spec 001.
-- **AC-6.2** A loja pede a variante do experimento `reco-model` ao SDK e chama o serviço com a versão associada a essa variante. A exposição é registrada como em 002/AC-1.2.
+- **AC-6.1** O editor associa cada variante de um experimento a uma versão de modelo (par two-tower + ranqueador) na tabela `experiment_variant_models` (Q2); o contrato das variantes e o SDK não mudam. Ao entrar em `running`, as versões associadas passam a `in_experiment`; a associação não muda com o experimento em `running`, como os pesos no AC-3.6 da spec 001.
+- **AC-6.2** A loja pede a variante do experimento `reco-model` ao SDK e chama o serviço com a `modelVersion` associada a essa variante; quem decide o modelo é a loja, não o serviço (Q4). A exposição é registrada como em 002/AC-1.2.
 - **AC-6.3** A home e a página de produto mostram a vitrine "Recomendados para você". Cada exibição envia um evento `reco_impression` por produto exibido e cada clique um `reco_click`, ambos com `recommendationId`, `productId`, `position`, `slot` e `modelVersion`.
-- **AC-6.4** O seed cria o experimento `reco-model` com controle = popularidade (ou modelo v1, ver Q3) e tratamento = modelo v2, e as métricas `reco_ctr` (`ratio`, clique ÷ impressão, primária) e conversão de compra (secundária), mais a taxa de erro de checkout como proteção (002/Q9).
+- **AC-6.4** O seed cria o experimento `reco-model` com controle = modelo v1 (two-tower + ranqueador) e tratamento = modelo v2 (Q3); a popularidade é só o fallback. O seed cria também as métricas `reco_ctr` (`ratio`, clique ÷ impressão, primária) e conversão de compra (secundária), mais a taxa de erro de checkout como proteção (002/Q9).
 - **AC-6.5** De ponta a ponta: o gerador de tráfego roda o `reco-model` na loja, o pipeline da spec 002 roda e o console mostra o resultado do experimento com o CTR por variante.
 - **AC-6.6** A vitrine não atrasa a página: se o serviço não responder no tempo limite (NFR-002), a página renderiza sem a vitrine ou com a lista de popularidade em cache, e registra o motivo.
 
@@ -128,15 +132,15 @@ Como autor do projeto, quero dados sintéticos em que um modelo bom ganhe de um 
 
 | ID     | Requisito |
 | ------ | --------- |
-| FR-001 | O catálogo de produtos fica no Postgres e é a fonte única para a loja, o treino e o serviço. |
+| FR-001 | O catálogo de produtos (~2.000 produtos sintéticos, por projeto, carregados pelo seed) fica no Postgres e é a fonte única para a loja, o treino e o serviço. |
 | FR-002 | Um modelo dbt produz features de usuário e de produto; a versão offline fica no Iceberg e a online no Postgres, com paridade testada. |
-| FR-003 | `ml/` treina o two-tower (PyTorch) e o ranqueador (LightGBM LambdaRank), exporta para ONNX e calcula métricas offline contra a linha de base. |
+| FR-003 | `ml/` treina o two-tower (PyTorch) e o ranqueador (LightGBM LambdaRank), exporta para ONNX (o ranqueador via `onnxmltools`) e calcula métricas offline contra a linha de base. |
 | FR-004 | O registro de modelos guarda artefatos ONNX imutáveis no S3 local e metadados, métricas e status no Postgres. |
-| FR-005 | Os embeddings de produtos de cada versão do two-tower ficam no pgvector com índice HNSW. |
+| FR-005 | Os embeddings de produtos de cada versão do two-tower ficam no pgvector, em `vector(64)`, com índice HNSW. |
 | FR-006 | `services/recommendation` expõe `POST /v1/recommendations`, autenticado pela API key da spec 001, com geração de candidatos, ranqueamento em ONNX e fallback por popularidade. |
-| FR-007 | Variantes de experimento podem ser associadas a versões de modelo, congeladas enquanto o experimento está em `running`. |
+| FR-007 | Variantes de experimento são associadas a versões de modelo por uma tabela de associação, congelada enquanto o experimento está em `running`; a loja envia a `modelVersion` da variante. |
 | FR-008 | A loja exibe recomendações dentro do experimento `reco-model` e envia `reco_impression` e `reco_click` pelo SDK. |
-| FR-009 | O console mostra o registro de modelos e permite associar versões a variantes. |
+| FR-009 | O console mostra o registro de modelos, permite associar versões a variantes e promover uma versão para `production` com confirmação e auditoria. |
 | FR-010 | O gerador de tráfego simula preferências latentes e viés de posição. |
 | FR-011 | O comando do pipeline da spec 002 passa a gerar também as features offline e a carga das online. |
 
@@ -160,11 +164,11 @@ Mesmas convenções das specs anteriores: `id` (uuid), `created_at` e `updated_a
 
 | Tabela                   | Campos principais | Observação |
 | ------------------------ | ----------------- | ---------- |
-| `products`               | project\_id, product\_id (`prd-NNNN`), name, category, price\_cents, active | Única por projeto e product\_id. Escopo por projeto: ver Q6 |
+| `products`               | project\_id, product\_id (`prd-NNNN`), name, category, price\_cents, active | Única por projeto e product\_id. Tabela da plataforma, por projeto (Q6) |
 | `model_versions`         | project\_id, kind (`two_tower`, `ranker`), version, artifact\_uri, artifact\_sha256, feature\_schema\_version, offline\_metrics (jsonb), data\_through, trained\_at | Única por projeto, tipo e versão |
 | `model_deployments`      | model\_version\_id, environment\_id, status (`candidate`, `in_experiment`, `production`, `archived`) | Índice único parcial: um `production` por tipo e ambiente |
-| `experiment_variant_models` | experiment\_id, variant\_key, two\_tower\_version\_id, ranker\_version\_id | Uma linha por variante; congelada em `running` (ver Q2) |
-| `product_embeddings`     | model\_version\_id, product\_id, embedding `vector(D)` | HNSW `vector_cosine_ops`; D fixo por migration (Q5) |
+| `experiment_variant_models` | experiment\_id, variant\_key, two\_tower\_version\_id, ranker\_version\_id | Uma linha por variante; congelada em `running` (Q2) |
+| `product_embeddings`     | model\_version\_id, product\_id, embedding `vector(64)` | `vector(64)`, HNSW `vector_cosine_ops` (Q5) |
 | `user_features_online`   | environment\_id, user\_id, features (jsonb), feature\_schema\_version, data\_through | Carga em lote a partir da gold |
 | `product_features_online`| environment\_id, product\_id, features (jsonb), feature\_schema\_version, data\_through | |
 
@@ -192,19 +196,19 @@ Mesmas convenções das specs anteriores: `id` (uuid), `created_at` e `updated_a
 | Definição das features (quais, janelas, normalização) | modelos dbt `user_features` e `product_features` (SQL marcado como do autor) | Esqueleto dos modelos, testes de qualidade, carga online e teste de paridade |
 | Lógica de ranqueamento no serving: montar o vetor de features do candidato, regras de negócio (excluir comprados, diversidade) e corte | `services/recommendation/src/ranking.ts` | Assinatura `rankCandidates(input): RankedList`, tipos, testes a partir dos AC-5.2 e 8.3 |
 | Lista de popularidade (fórmula e janela) | `services/recommendation/src/popularity.ts` | Assinatura e testes |
-| Valor de K (candidatos) e dimensão D dos embeddings | constantes no código do autor | Constantes lidas de config validada por Zod |
+| Uso de K e D dentro dos modelos | código do autor | K = 200 e D = 64 já decididos (Q5, Q9); o agente os expõe como constantes validadas por Zod, e D fica fixo na coluna `vector(64)` |
 
 Fora dessa lista é código do agente: rota, carga de modelos, sessão ONNX, consulta ao pgvector, registro, console, loja, eventos, gerador e observabilidade.
 
-### 8.2 Features (direção inicial, a confirmar pelo autor)
+### 8.2 Features (direção inicial; a definição final é do autor, seção 8.1)
 
 - Usuário: contagem de visualizações, adições ao carrinho e compras por categoria (14 e 30 dias), ticket médio, dias desde a última compra.
 - Produto: categoria, preço, popularidade recente (visualizações e compras em 7 dias), CTR de recomendação.
 - Todas versionadas por `feature_schema_version`.
 
-### 8.3 Regras de negócio (a confirmar pelo autor)
+### 8.3 Regras de negócio (aprovadas, Q9)
 
-- K = 200 candidatos, como na ideação; `limit` padrão 8 e máximo 20.
+- K = 200 candidatos, como na ideação; `limit` padrão 8 e máximo 20. Fixos nesta fase; configuráveis em spec futura.
 - Excluir produtos comprados nos últimos 30 dias.
 - Sem regras de diversidade nesta fase.
 
@@ -217,7 +221,7 @@ in_experiment ──(experimento termina sem promover)──▶ candidate
 candidate | production ──(editor arquiva)──▶ archived   (production só se houver outro production)
 ```
 
-A promoção é manual nesta fase; a 004 traz a sugestão pelo agente.
+A promoção é manual nesta fase, feita pelo editor no console com confirmação e auditoria (Q8, AC-3.7); a 004 traz a sugestão pelo agente.
 
 ### 8.5 Validação
 
@@ -233,7 +237,7 @@ A promoção é manual nesta fase; a 004 traz a sugestão pelo agente.
 | ADR-012 | Como servir os modelos? | ONNX no Node com onnxruntime-node, dentro de `services/recommendation`; sem servidor de modelos em Python. |
 | ADR-013 | Registro de modelos | Artefato imutável no S3 local (SeaweedFS) endereçado por hash, metadados e status no Postgres; MLflow descartado para não somar um serviço. Vira S3 de verdade na 005. |
 | ADR-014 | Feature store | Mesmo modelo dbt para offline (Iceberg) e online (Postgres), carga em lote; sem Feast. |
-| ADR-015 | Como o experimento escolhe o modelo? | Tabela de associação variante → versão (Q2). |
+| ADR-015 | Como o experimento escolhe o modelo? | Tabela de associação variante → versão (Q2); a loja lê a variante no SDK e envia a `modelVersion` (Q4). |
 
 > A numeração parte de 011 porque a 008 está reservada (estatística) e a 011 da spec 002 saiu com as camadas.
 
@@ -295,16 +299,18 @@ reco_click       properties: { recommendationId, productId, position, slot, mode
 
 A worktree 0 termina antes das demais e é a única que cria migration até a ordem 1 terminar. As de ordem 1 rodam em paralelo; `recommendation` pode avançar com modelos ONNX de teste até o `ml` do autor estar pronto. `store-003` depende de `recommendation`; `quality-003` depende de todas e do código do autor em `ml`, `features` e `ranking.ts`.
 
-## 13. Dúvidas em aberto
+## 13. Decisões resolvidas
 
-| #   | Questão | Opções | Recomendação |
-| --- | ------- | ------ | ------------ |
-| Q1  | O catálogo tem 24 produtos e a ideação fala em 200 candidatos. Com 24 itens, busca vetorial e ranqueador quase não fazem diferença. | (a) Manter 24 e K = 24; (b) ampliar o gerador do catálogo para ~2.000 produtos sintéticos; (c) 24 na vitrine e catálogo ampliado só nos testes de carga | (b): o `generate.ts` já existe, e só com catálogo maior a demo mostra o valor do two-tower e do HNSW |
-| Q2  | As variantes da spec 001 só têm `key`, peso e controle, sem payload. Como a variante aponta para o modelo? | (a) Tabela `experiment_variant_models` no Postgres, lida pelo serviço; (b) payload genérico nas variantes (muda `experimentVariantSchema` e o SDK); (c) convenção no nome da variante | (a): não mexe no contrato do SDK nem na avaliação do autor |
-| Q3  | Quais são os "dois modelos" que competem? | (a) popularidade × two-tower+ranqueador; (b) two-tower+ranqueador v1 × v2 (ex.: features diferentes); (c) two-tower sem ranqueador × com ranqueador | (b) para cumprir "dois modelos" ao pé da letra, com A/A e popularidade como fallback |
-| Q4  | Quem decide o modelo: a loja (lê a variante no SDK e manda `modelVersion`) ou o serviço (avalia a variante sozinho)? | (a) Loja, como em AC-6.2; (b) serviço com o SDK embutido | (a): a exposição fica no app, como no resto do Lever |
-| Q5  | Dimensão D dos embeddings é fixa por migration? | (a) D fixo (ex.: 64) na coluna `vector(64)`; (b) `vector` sem dimensão e índice parcial por versão | (a), com D decidido pelo autor antes da `base-003` |
-| Q6  | `products` é por projeto (contrato da plataforma) ou só da loja? | (a) tabela da plataforma por projeto, catálogo enviado pelo app; (b) tabela da loja lida pelo serviço | (a), mas só por seed nesta fase, sem API de ingestão de catálogo |
-| Q7  | O ranqueador LightGBM exporta para ONNX via `onnxmltools`, com limitações. Aceitar? | (a) LightGBM + onnxmltools; (b) ranqueador em PyTorch | (a), conforme a ideação, com o teste de paridade como garantia |
-| Q8  | Onde o editor promove um modelo para `production`? | (a) console com confirmação e auditoria; (b) CLI | (a) |
-| Q9  | Excluir comprados nos últimos 30 dias e K = 200 são bons padrões? | Aceitar ou ajustar | Aceitar como padrão, configurável em spec futura |
+Todas aprovadas pelo autor em 04/12/2026 com a recomendação original; na Q5, D = 64. Os IDs Q1 a Q9 ficam como referência para planos e ADRs.
+
+| #   | Questão | Decisão | Onde se reflete |
+| --- | ------- | ------- | --------------- |
+| Q1  | Catálogo de 24 produtos × 200 candidatos | Ampliar o gerador determinístico do catálogo para ~2.000 produtos sintéticos, mantendo os 24 ids atuais | Escopo, AC-1.1, FR-001 |
+| Q2  | Como a variante aponta para o modelo | Tabela `experiment_variant_models` no Postgres, lida pelo serviço; sem payload nas variantes nem mudança no SDK | AC-6.1, FR-007, 7.1, ADR-015 |
+| Q3  | Quais são os dois modelos | Two-tower + ranqueador v1 × v2, com A/A de recomendação; popularidade só como fallback | AC-6.4, 8.5 |
+| Q4  | Quem decide o modelo | A loja lê a variante no SDK e envia `modelVersion`; a exposição fica no app | AC-6.2, FR-007, ADR-015 |
+| Q5  | Dimensão dos embeddings | Fixa por migration: D = 64, coluna `vector(64)` | AC-4.1, FR-005, 7.1, 8.1 |
+| Q6  | Escopo de `products` | Tabela da plataforma por projeto; nesta fase só carregada pelo seed, sem API de ingestão | Escopo, AC-1.1, 7.1 |
+| Q7  | Exportação do ranqueador | LightGBM LambdaRank exportado via `onnxmltools`, com o teste de paridade (AC-2.3) como garantia | AC-2.1, FR-003 |
+| Q8  | Onde promover para `production` | Console, com confirmação e auditoria | Escopo, AC-3.7, FR-009, 8.4 |
+| Q9  | K e exclusão de comprados | K = 200 e exclusão dos comprados nos últimos 30 dias como padrão fixo; configurável em spec futura | AC-2.2, AC-4.3, AC-5.2, 8.3, NFR-001 |
