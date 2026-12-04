@@ -2,12 +2,12 @@
 
 > **Para agentes:** use a skill `superpowers:subagent-driven-development` (recomendada) ou `superpowers:executing-plans` para executar este plano tarefa a tarefa. Os passos usam caixas (`- [ ]`) para acompanhar o progresso.
 
-| Campo      | Valor                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------- |
-| Spec       | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                        |
-| Etapa      | `store-002` (seção 12, ordem 2): loja, eventos, pedidos para o ETL, exposições          |
-| Status     | Rascunho, aguardando aprovação do autor (D1 a D8)                                       |
-| Escopo     | `apps/store` (código, testes, E2E, README) e as variáveis da loja em `.env.example`     |
+| Campo      | Valor                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| Spec       | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                           |
+| Etapa      | `store-002` (seção 12, ordem 2): loja, eventos, pedidos para o ETL, exposições             |
+| Status     | Rascunho, aguardando aprovação do autor (D1 a D8)                                          |
+| Escopo     | `apps/store` (código, testes, E2E, README) e as variáveis da loja em `.env.example`        |
 | Depende de | `base-002` (schema `store_orders`, `etlOrderSchema`), `sdk-events` e `collector` mesclados |
 
 **Objetivo:** a loja passa a gerar os dados de que a análise precisa:
@@ -67,16 +67,16 @@ Esta etapa cobre a US-10 (AC-10.1 a AC-10.4) e a parte da loja de FR-001, FR-005
 
 ## 2. Arquivos
 
-| Arquivo                                                                                           | Responsabilidade                                               |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `apps/store/src/server/env.ts`, `.env.example`                                                    | `LEVER_COLLECTOR_URL`, `DATABASE_URL` (D6)                     |
-| `apps/store/src/lever/{adapter,decorate,sdk-adapter,stub-adapter,index}.ts`                       | `track` no adaptador, opção `events` do SDK (D2)               |
-| `apps/store/src/lever/events.ts` (novo), `apps/store/src/components/track-page-view.tsx` (novo)   | `trackEvent` e o `page_view` (D1)                              |
-| `apps/store/src/server/db.ts`, `apps/store/src/server/orders.ts` (novos)                          | Conexão e `persistOrder` (D4)                                  |
-| `apps/store/src/server/checkout.ts`, `src/components/checkout-fields.tsx`                         | UF no contato (D3)                                             |
-| `apps/store/src/app/actions/{cart,checkout}.ts`, páginas em `src/app/**/page.tsx`                 | Chamadas de `track` e o checkout novo (D1, D5)                 |
-| `apps/store/src/server/metrics.ts`, `apps/store/src/instrumentation.ts`                           | Métricas do SDK e `close()` no encerramento (D7, D8)           |
-| `apps/store/test/**`, `apps/store/e2e/**`, `apps/store/package.json`, `apps/store/README.md`      | Testes, `@lever/db` como dependência, documentação             |
+| Arquivo                                                                                         | Responsabilidade                                     |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `apps/store/src/server/env.ts`, `.env.example`                                                  | `LEVER_COLLECTOR_URL`, `DATABASE_URL` (D6)           |
+| `apps/store/src/lever/{adapter,decorate,sdk-adapter,stub-adapter,index}.ts`                     | `track` no adaptador, opção `events` do SDK (D2)     |
+| `apps/store/src/lever/events.ts` (novo), `apps/store/src/components/track-page-view.tsx` (novo) | `trackEvent` e o `page_view` (D1)                    |
+| `apps/store/src/server/db.ts`, `apps/store/src/server/orders.ts` (novos)                        | Conexão e `persistOrder` (D4)                        |
+| `apps/store/src/server/checkout.ts`, `src/components/checkout-fields.tsx`                       | UF no contato (D3)                                   |
+| `apps/store/src/app/actions/{cart,checkout}.ts`, páginas em `src/app/**/page.tsx`               | Chamadas de `track` e o checkout novo (D1, D5)       |
+| `apps/store/src/server/metrics.ts`, `apps/store/src/instrumentation.ts`                         | Métricas do SDK e `close()` no encerramento (D7, D8) |
+| `apps/store/test/**`, `apps/store/e2e/**`, `apps/store/package.json`, `apps/store/README.md`    | Testes, `@lever/db` como dependência, documentação   |
 
 ## 3. Tarefas
 
@@ -152,17 +152,17 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 4. Mapa de cobertura
 
-| Requisito / critério | Onde                                                    |
-| -------------------- | ------------------------------------------------------- |
-| AC-10.1              | T1, T3, T4 (unidade); T6 (E2E)                          |
-| AC-10.2              | T2, T3 (integração); T6 (E2E)                           |
-| AC-10.3              | T1, T5; T6 (E2E)                                        |
-| AC-10.4 / NFR-004    | T1 (`track` não lança, sem `await`); T6 (p95 com e sem) |
-| AC-1.1, AC-1.2       | Já cobertos na `sdk-events`; aqui só o uso              |
-| FR-001 (lado da loja)| T1, T4                                                  |
-| FR-005 (origem)      | T2, T3 (a carga e o mascaramento são da `pipeline`)     |
-| Seção 11 (SDK)       | T5                                                      |
-| AC-3.4               | Fora: ETL na `pipeline`; aqui só o cru no Postgres      |
+| Requisito / critério  | Onde                                                    |
+| --------------------- | ------------------------------------------------------- |
+| AC-10.1               | T1, T3, T4 (unidade); T6 (E2E)                          |
+| AC-10.2               | T2, T3 (integração); T6 (E2E)                           |
+| AC-10.3               | T1, T5; T6 (E2E)                                        |
+| AC-10.4 / NFR-004     | T1 (`track` não lança, sem `await`); T6 (p95 com e sem) |
+| AC-1.1, AC-1.2        | Já cobertos na `sdk-events`; aqui só o uso              |
+| FR-001 (lado da loja) | T1, T4                                                  |
+| FR-005 (origem)       | T2, T3 (a carga e o mascaramento são da `pipeline`)     |
+| Seção 11 (SDK)        | T5                                                      |
+| AC-3.4                | Fora: ETL na `pipeline`; aqui só o cru no Postgres      |
 
 ## 5. Execução
 
