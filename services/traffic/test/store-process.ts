@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
-const require = createRequire(import.meta.url);
-const STORE_DIR = dirname(require.resolve('@lever/store/package.json'));
+/** `apps/store`, resolved by path: not a dependency, so turbo never builds Next for these tests. */
+export const STORE_DIR = join(import.meta.dirname, '..', '..', '..', 'apps', 'store');
+export const STORE_BUILT = existsSync(join(STORE_DIR, '.next', 'BUILD_ID'));
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -27,7 +27,7 @@ export class StoreProcess {
   }
 
   async start(): Promise<void> {
-    if (!existsSync(join(STORE_DIR, '.next', 'BUILD_ID'))) {
+    if (!STORE_BUILT) {
       throw new Error('apps/store is not built: run its build before these tests');
     }
     const child = spawn(

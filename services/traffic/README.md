@@ -85,7 +85,9 @@ npx vitest run          # unidade, integração (Testcontainers) e modo store
 npx vitest run --config vitest.author.config.ts   # precisa da atribuição do autor
 ```
 
-A integração sobe Postgres, SeaweedFS, `services/decision` e `services/collector` (dos `dist`) e o
-`apps/store` já construído (`.next`). Enquanto a atribuição do autor (`@lever/evaluation`) não
+A integração sobe Postgres, SeaweedFS, `services/decision` e `services/collector` (dos `dist`). O
+teste do modo store usa o `apps/store` já construído e é pulado quando `apps/store/.next` não
+existe (o CI não constrói a loja para o traffic). Para rodá-lo, construa a loja antes:
+`pnpm --filter @lever/store build`. Enquanto a atribuição do autor (`@lever/evaluation`) não
 existe, `getVariant` devolve `null`: só o histórico chega à bronze, e os testes em `test/author`
 ficam fora do `pnpm test` (mesma regra do SDK).

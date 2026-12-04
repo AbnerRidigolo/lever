@@ -7,7 +7,7 @@ import { parseScenario } from '../src/scenario.js';
 import { scenarioInput } from './fixtures.js';
 import { POSTGRES_IMAGE } from './postgres-image.js';
 import { freePort } from './service-process.js';
-import { StoreProcess } from './store-process.js';
+import { STORE_BUILT, StoreProcess } from './store-process.js';
 
 // Store mode against the built store in stub mode, with a real Postgres for store_orders
 // (plan-traffic, T5). The stub serves the control layout unless LEVER_STUB_OVERRIDES forces one.
@@ -42,43 +42,46 @@ async function startStore(overrides = ''): Promise<StoreProcess> {
   return store;
 }
 
-beforeAll(async () => {
-  container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
-  database = createDb(container.getConnectionUri(), { maxConnections: 2 });
-  await runMigrations(database.db);
-  const [first, second] = await Promise.all([
-    startStore(),
-    startStore(JSON.stringify({ experiments: { 'checkout-layout': 'multi-step' } })),
-  ]);
-  onePage = await runStoreDriver(scenario, first.url);
-  multiStep = await runStoreDriver({ ...scenario, seed: 6 }, second.url);
-}, 300_000);
+describe.skipIf(!STORE_BUILT)(
+  'runStoreDriver (skipped: apps/store is not built; run `pnpm --filter @lever/store build` first)',
+  () => {
+    beforeAll(async () => {
+      container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
+      database = createDb(container.getConnectionUri(), { maxConnections: 2 });
+      await runMigrations(database.db);
+      const [first, second] = await Promise.all([
+        startStore(),
+        startStore(JSON.stringify({ experiments: { 'checkout-layout': 'multi-step' } })),
+      ]);
+      onePage = await runStoreDriver(scenario, first.url);
+      multiStep = await runStoreDriver({ ...scenario, seed: 6 }, second.url);
+    }, 300_000);
 
-afterAll(async () => {
-  await Promise.allSettled(stores.map((store) => store.stop()));
-  await database.close();
-  await container.stop();
-});
+    afterAll(async () => {
+      await Promise.allSettled(stores.map((store) => store.stop()));
+      await database.close();
+      await container.stop();
+    });
 
-describe('runStoreDriver', () => {
-  it('002/AC-9.1: store driver completes purchases that land in store_orders', async () => {
-    expect(onePage.usersByVariant).toEqual({ 'one-page': 12 });
-    expect(multiStep.usersByVariant).toEqual({ 'multi-step': 12 });
-    expect(onePage.ordersPlaced).toBeGreaterThan(0);
-    expect(multiStep.ordersPlaced).toBeGreaterThan(0);
-    const rows = await database.db.select().from(storeOrders);
-    expect(rows).toHaveLength(onePage.ordersPlaced + multiStep.ordersPlaced);
-  });
+    it('002/AC-9.1: store driver completes purchases that land in store_orders', async () => {
+      expect(onePage.usersByVariant).toEqual({ 'one-page': 12 });
+      expect(multiStep.usersByVariant).toEqual({ 'multi-step': 12 });
+      expect(onePage.ordersPlaced).toBeGreaterThan(0);
+      expect(multiStep.ordersPlaced).toBeGreaterThan(0);
+      const rows = await database.db.select().from(storeOrders);
+      expect(rows).toHaveLength(onePage.ordersPlaced + multiStep.ordersPlaced);
+    });
 
-  it('002/AC-9.1: store driver never fills real-looking personal data', async () => {
-    const rows = await database.db.select().from(storeOrders);
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      expect(row.customerName).toBe(SYNTHETIC_CONTACT.name);
-      expect(row.address).toMatchObject({
-        street: SYNTHETIC_CONTACT.address,
-        city: SYNTHETIC_CONTACT.city,
-      });
-    }
-  });
-});
+    it('002/AC-9.1: store driver never fills real-looking personal data', async () => {
+      const rows = await database.db.select().from(storeOrders);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.customerName).toBe(SYNTHETIC_CONTACT.name);
+        expect(row.address).toMatchObject({
+          street: SYNTHETIC_CONTACT.address,
+          city: SYNTHETIC_CONTACT.city,
+        });
+      }
+    });
+  },
+);

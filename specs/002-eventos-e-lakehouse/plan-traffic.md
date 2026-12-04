@@ -6,7 +6,7 @@
 | ----------- | ------------------------------------------------------------------------------------------------------------- |
 | Spec        | `specs/002-eventos-e-lakehouse/spec.md` (aprovada em 27/11/2026)                                              |
 | Etapa       | `traffic` (seção 12, ordem 2): gerador de tráfego sintético                                                   |
-| Status      | Rascunho, aguardando aprovação do autor (D1 a D8)                                                             |
+| Status      | Aprovado pelo autor (D1 a D8 como recomendado; D1: os dois modos, `sdk` padrão)                               |
 | Escopo      | `services/traffic` (novo), uma linha `traffic:run` no `package.json` da raiz e as variáveis em `.env.example` |
 | Depende de  | `base-002`, `sdk-events` e `collector` mesclados; `store-002` para o modo `store` (D1)                        |
 | Desbloqueia | `quality-002`: E2E de ponta a ponta (AC-9.5) e a medição cronometrada do NFR-003                              |
@@ -87,18 +87,18 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ### T1 — `feat(traffic): scaffold the traffic service with env and scenario schemas`
 
-- [ ] Pacote `@lever/traffic` com `@lever/sdk`, `@lever/schemas`, `@lever/service-kit`, pino.
-- [ ] `trafficEnvSchema` e `trafficScenarioSchema` (D5); `loadScenario(path)` valida e falha com mensagem clara.
-- [ ] Testes:
+- [x] Pacote `@lever/traffic` com `@lever/sdk`, `@lever/schemas`, `@lever/service-kit`, pino.
+- [x] `trafficEnvSchema` e `trafficScenarioSchema` (D5); `loadScenario(path)` valida e falha com mensagem clara.
+- [x] Testes:
   - `002/AC-9.1: scenario accepts baseline rate, revenue distribution and history correlation`
   - `002/AC-9.1: scenario rejects an effect for an unknown variant key`
   - `env rejects a non-Lever api key`
-- [ ] `npx vitest run` e `npx tsc --noEmit` passam; commitar.
+- [x] `npx vitest run` e `npx tsc --noEmit` passam; commitar.
 
 ### T2 — `feat(traffic): add seeded random sources and the synthetic user model`
 
-- [ ] `createRng(seed)`, `bernoulli`, `lognormal` (D4); `simulateUser(scenario, rng, variantKey)` devolve passos e propriedades iguais às da loja (`{ path }`, `{ productId }`, `{ productId, quantity }`, `{ layout }`, `{ layout, reason }`, `{ orderId, revenueCents, itemCount, layout }`).
-- [ ] Testes (semente fixa, 100 mil usuários, tolerâncias de 4 erros padrão escritas como valores, sem helpers estatísticos de experimento):
+- [x] `createRng(seed)`, `bernoulli`, `lognormal` (D4); `simulateUser(scenario, rng, variantKey)` devolve passos e propriedades iguais às da loja (`{ path }`, `{ productId }`, `{ productId, quantity }`, `{ layout }`, `{ layout, reason }`, `{ orderId, revenueCents, itemCount, layout }`).
+- [x] Testes (semente fixa, 100 mil usuários, tolerâncias de 4 erros padrão escritas como valores, sem helpers estatísticos de experimento):
   - `002/AC-9.1: the same seed produces the same users and events`
   - `002/AC-9.1: observed conversion matches the configured baseline rate`
   - `002/AC-9.1: the injected lift changes conversion only for the treated variant`
@@ -106,42 +106,42 @@ Cada tarefa vira um commit em Conventional Commits.
   - `002/AC-9.1: history covariate is correlated with revenue at the configured level`
   - `every generated event name and properties pass trackEventSchema`
   - `user ids are synthetic and carry no personal data`
-- [ ] Rodar e commitar.
+- [x] Rodar e commitar.
 
 ### T3 — `feat(traffic): drive users through the real sdk`
 
-- [ ] `runSdkDriver(scenario, client)`: para cada usuário, `getVariant` (gera a exposição), depois `track` de cada passo; contrapressão e falha em `dropped > 0` (D6); `close()` no fim.
-- [ ] `buildReport()` com usuários por variante, parâmetros injetados e `getMetrics().events`.
-- [ ] Testes de unidade com um `LeverClient` falso:
+- [x] `runSdkDriver(scenario, client)`: para cada usuário, `getVariant` (gera a exposição), depois `track` de cada passo; contrapressão e falha em `dropped > 0` (D6); `close()` no fim.
+- [x] `buildReport()` com usuários por variante, parâmetros injetados e `getMetrics().events`.
+- [x] Testes de unidade com um `LeverClient` falso:
   - `002/AC-9.1: variant comes from getVariant, never from the generator`
   - `002/AC-9.1: users without a variant send no business events`
   - `run fails when the sdk drops events`
   - `report contains the injected effect and per-variant counts`
-- [ ] Rodar e commitar.
+- [x] Rodar e commitar.
 
 ### T4 — `test(traffic): integration from generator to collector and bronze`
 
-- [ ] Testcontainers: Postgres (migrations e seed de `@lever/db`), `services/decision`, `services/collector` e SeaweedFS do compose.
-- [ ] Testes:
+- [x] Testcontainers: Postgres (migrations e seed de `@lever/db`), `services/decision`, `services/collector` e SeaweedFS do compose.
+- [x] Testes:
   - `002/AC-9.1: 1,000 synthetic users reach the bronze through the sdk and the collector`
   - `002/AC-9.1: exposures in the bronze match the report per variant`
   - `002/AC-9.1: no event is rejected by the collector`
-- [ ] Rodar e commitar.
+- [x] Rodar e commitar.
 
 ### T5 — `feat(traffic): add the store driver for the checkout-layout demo` (se D1 aprovar o modo `store`)
 
-- [ ] `runStoreDriver(scenario, storeUrl)`: cookie jar por usuário, navega o funil, lê a variante pelo layout renderizado, conclui ou abandona a compra conforme o efeito. Formulário com nome e endereço fictícios fixos (`Cliente Sintético`, UF sorteada).
-- [ ] Testes (loja em modo `stub`, Postgres via Testcontainers):
+- [x] `runStoreDriver(scenario, storeUrl)`: cookie jar por usuário, navega o funil, lê a variante pelo layout renderizado, conclui ou abandona a compra conforme o efeito. Formulário com nome e endereço fictícios fixos (`Cliente Sintético`, UF sorteada).
+- [x] Testes (loja em modo `stub`, Postgres via Testcontainers):
   - `002/AC-9.1: store driver completes purchases that land in store_orders`
   - `002/AC-9.1: store driver never fills real-looking personal data`
-- [ ] Rodar e commitar.
+- [x] Rodar e commitar.
 
 ### T6 — `feat(traffic): expose metrics, add the cli and document usage`
 
-- [ ] `/metrics` com `lever_traffic_users_total{variant}`, `lever_traffic_events_total{outcome}`; OpenTelemetry via `service-kit`.
-- [ ] `pnpm traffic:run --scenario <arquivo> [--mode sdk|store] [--report <arquivo>]`.
-- [ ] README em português: cenários, como rodar o A/A e o A/B, como medir o NFR-003.
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm format:check` passam; commitar.
+- [x] `/metrics` com `lever_traffic_users_total{variant}`, `lever_traffic_events_total{outcome}`; OpenTelemetry via `service-kit`.
+- [x] `pnpm traffic:run --scenario <arquivo> [--mode sdk|store] [--report <arquivo>]`.
+- [x] README em português: cenários, como rodar o A/A e o A/B, como medir o NFR-003.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm format:check` passam; commitar.
 
 ## 4. Cobertura da spec nesta etapa
 
