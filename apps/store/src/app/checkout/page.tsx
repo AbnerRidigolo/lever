@@ -26,6 +26,7 @@ export default async function CheckoutPage({
   const layout = await getCheckoutLayout();
   const draft = parseCheckoutDraft((await cookies()).get(COOKIES.checkout)?.value);
   const error = params.error === '1';
+  const persistError = params.error === 'persist';
 
   return (
     <div data-checkout-layout={layout} className="flex flex-col gap-6">
@@ -37,9 +38,14 @@ export default async function CheckoutPage({
       </div>
       <div className="grid gap-8 md:grid-cols-[1fr_20rem]">
         {layout === 'one-page' ? (
-          <CheckoutOnePage draft={draft} error={error} />
+          <CheckoutOnePage draft={draft} error={error} persistError={persistError} />
         ) : (
-          <CheckoutMultiStep step={resolveStep(params.step, draft)} draft={draft} error={error} />
+          <CheckoutMultiStep
+            step={resolveStep(params.step, draft)}
+            draft={draft}
+            error={error}
+            persistError={persistError}
+          />
         )}
         <OrderSummary cart={cart} />
       </div>

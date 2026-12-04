@@ -3,19 +3,21 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
+import { trackEvent } from '@/lever/events';
 import { checkoutLayoutSchema } from '@/lever/keys';
 import { readCartView } from '@/server/cart-cookie';
 import {
   contactSchema,
-  createOrder,
   deliverySchema,
   mergeDraft,
-  newOrderNumber,
   parseCheckoutDraft,
   type CheckoutDraft,
 } from '@/server/checkout';
+import { getIdentity } from '@/server/context';
 import { COOKIES, cookieOptions } from '@/server/cookies';
+import { storeDb } from '@/server/db';
 import { logger } from '@/server/logger';
+import { placeOrder } from '@/server/place-order';
 
 function fields(formData: FormData): Record<string, unknown> {
   return Object.fromEntries(formData.entries());
@@ -33,23 +35,24 @@ async function writeDraft(draft: CheckoutDraft): Promise<void> {
 export async function saveContactAction(formData: FormData): Promise<void> {
   const input = fields(formData);
   await writeDraft(mergeDraft(await readDraft(), 'multi-step', input));
-  redirect(
-    contactSchema.safeParse(input).success ? '/checkout?step=2' : '/checkout?step=1&error=1',
-  );
+  const valid = contactSchema.safeParse(input).success;
+  if (!valid) trackEvent('checkout_error', { layout: 'multi-step', reason: 'invalid_form' });
+  redirect(valid ? '/checkout?step=2' : '/checkout?step=1&error=1');
 }
 
 /** Multi-step, step 2: shipping and fictitious payment. */
 export async function saveDeliveryAction(formData: FormData): Promise<void> {
   const input = fields(formData);
   await writeDraft(mergeDraft(await readDraft(), 'multi-step', input));
-  redirect(
-    deliverySchema.safeParse(input).success ? '/checkout?step=3' : '/checkout?step=2&error=1',
-  );
+  const valid = deliverySchema.safeParse(input).success;
+  if (!valid) trackEvent('checkout_error', { layout: 'multi-step', reason: 'invalid_form' });
+  redirect(valid ? '/checkout?step=3' : '/checkout?step=2&error=1');
 }
 
 /**
  * Places the fictitious order: from the form in the one-page layout, from the saved steps
- * in the multi-step one. Nothing is persisted; the log carries no personal data.
+ * in the multi-step one. The order is written to `store_orders` before anything else changes
+ * (store-002 D5); name and address go only there, never to events or logs.
  */
 export async function placeOrderAction(formData: FormData): Promise<void> {
   const input = fields(formData);
@@ -60,22 +63,14 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
   const draft = mergeDraft(await readDraft(), layout, layout === 'one-page' ? input : {});
   if (draft.contact === undefined || draft.delivery === undefined) {
     await writeDraft(draft);
+    trackEvent('checkout_error', { layout, reason: 'invalid_form' });
     redirect(layout === 'one-page' ? '/checkout?error=1' : '/checkout');
   }
 
-  const order = createOrder({ cart, delivery: draft.delivery, layout, number: newOrderNumber() });
-  const cookieStore = await cookies();
-  cookieStore.set(COOKIES.lastOrder, JSON.stringify(order), cookieOptions('lastOrder'));
-  cookieStore.delete(COOKIES.cart);
-  cookieStore.delete(COOKIES.checkout);
-  logger.info(
-    {
-      orderNumber: order.number,
-      itemCount: order.itemCount,
-      totalCents: order.totalCents,
-      layout: order.layout,
-    },
-    'order completed',
+  const identity = await getIdentity();
+  const result = await placeOrder(
+    { db: storeDb(), track: trackEvent, cookies: await cookies(), logger },
+    { cart, contact: draft.contact, delivery: draft.delivery, layout, userId: identity.user.id },
   );
-  redirect('/checkout/confirmation');
+  redirect(result.status === 'placed' ? '/checkout/confirmation' : '/checkout?error=persist');
 }

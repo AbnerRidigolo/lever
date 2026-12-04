@@ -1,0 +1,169 @@
+import { storeOrders } from '@lever/db';
+import type { EventProperties } from '@lever/schemas';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+
+import { findProductById, listProducts } from '@/catalog/catalog';
+import { createSdkAdapter } from '@/lever/sdk-adapter';
+import { withSafety } from '@/lever/decorate';
+import { viewCart } from '@/server/cart';
+import type { Contact, Delivery } from '@/server/checkout';
+import { COOKIES } from '@/server/cookies';
+import { placeOrder, type CookieWriter } from '@/server/place-order';
+
+import { startTestDb } from './db';
+import { USER, captureLogger } from './helpers';
+
+const contact: Contact = {
+  name: 'Pessoa Ficticia Teste',
+  address: 'Rua Imaginaria Exemplo, 100',
+  city: 'Cidade Demo Ficticia',
+  state: 'SP',
+};
+const delivery: Delivery = { shipping: 'express', payment: 'pix' };
+
+const database = startTestDb();
+
+interface Tracked {
+  name: string;
+  userId: string;
+  properties: EventProperties | undefined;
+}
+
+/** The real SDK adapter over a client that only records, wrapped as in `getLever`. */
+function capturingLever() {
+  const tracked: Tracked[] = [];
+  const { logger, lines } = captureLogger();
+  const client = {
+    track: (name: string, user: { id: string }, properties?: EventProperties) => {
+      tracked.push({ name, userId: user.id, properties });
+    },
+  };
+  const lever = withSafety(createSdkAdapter(client as never), {
+    logger,
+    observer: { evaluated: () => undefined, failed: () => undefined },
+  });
+  return { tracked, lines, logger, lever };
+}
+
+function cookieJar() {
+  const writes: string[] = [];
+  const jar: CookieWriter = {
+    set: (name) => writes.push(`set:${name}`),
+    delete: (name) => writes.push(`delete:${name}`),
+  };
+  return { jar, writes };
+}
+
+function cartView() {
+  const [first] = listProducts();
+  if (first === undefined) throw new Error('empty catalog');
+  return viewCart([{ productId: first.id, quantity: 2 }], findProductById);
+}
+
+function run(options: { newNumber: () => string; layout?: 'one-page' | 'multi-step' }) {
+  const lever = capturingLever();
+  const cookies = cookieJar();
+  const deps = {
+    db: database.db(),
+    track: (name: string, properties: EventProperties) => {
+      lever.lever.track(name, USER, properties);
+    },
+    cookies: cookies.jar,
+    logger: lever.logger,
+    newNumber: options.newNumber,
+  };
+  const cart = cartView();
+  const result = placeOrder(deps, {
+    cart,
+    contact,
+    delivery,
+    layout: options.layout ?? 'one-page',
+    userId: USER.id,
+  });
+  return { result, cart, ...lever, ...cookies };
+}
+
+describe('placeOrder (store-002 T3)', () => {
+  it('002/AC-10.2: purchase is tracked with orderId and revenueCents after the order is stored', async () => {
+    const run1 = run({ newNumber: () => 'LV-PPPPPPP2', layout: 'multi-step' });
+    const result = await run1.result;
+
+    expect(result.status).toBe('placed');
+    const [row] = await database
+      .db()
+      .select()
+      .from(storeOrders)
+      .where(eq(storeOrders.orderId, 'LV-PPPPPPP2'));
+    expect(row?.totalCents).toBe(run1.cart.totalCents + 1990);
+    expect(run1.tracked).toEqual([
+      {
+        name: 'purchase',
+        userId: USER.id,
+        properties: {
+          orderId: 'LV-PPPPPPP2',
+          revenueCents: run1.cart.totalCents + 1990,
+          itemCount: 2,
+          layout: 'multi-step',
+        },
+      },
+    ]);
+    expect(run1.writes).toEqual([
+      `set:${COOKIES.lastOrder}`,
+      `delete:${COOKIES.cart}`,
+      `delete:${COOKIES.checkout}`,
+    ]);
+  });
+
+  it('002/AC-10.2: a retried order number is the one tracked and shown', async () => {
+    await run({ newNumber: () => 'LV-RRRRRRR2' }).result;
+    const numbers = ['LV-RRRRRRR2', 'LV-SSSSSSS2'];
+    const second = run({ newNumber: () => numbers.shift() ?? 'LV-TTTTTTT2' });
+    const result = await second.result;
+    expect(result).toMatchObject({ status: 'placed', order: { number: 'LV-SSSSSSS2' } });
+    expect(second.tracked[0]?.properties).toMatchObject({ orderId: 'LV-SSSSSSS2' });
+  });
+
+  it('002/AC-10.2: when the insert fails the checkout fails, the cart is kept and no purchase is tracked', async () => {
+    await run({ newNumber: () => 'LV-FFFFFFF2' }).result;
+    // Same number twice: the retry collides too, a real error from Postgres.
+    const failing = run({ newNumber: () => 'LV-FFFFFFF2' });
+    expect(await failing.result).toEqual({ status: 'persist_failed' });
+
+    expect(failing.writes).toEqual([]);
+    expect(failing.tracked.map((event) => event.name)).toEqual(['checkout_error']);
+    expect(failing.tracked.some((event) => event.name === 'purchase')).toBe(false);
+    expect(
+      await database.db().select().from(storeOrders).where(eq(storeOrders.orderId, 'LV-FFFFFFF2')),
+    ).toHaveLength(1);
+  });
+
+  it('002/AC-10.1: checkout_error is tracked with layout and reason', async () => {
+    await run({ newNumber: () => 'LV-EEEEEEE2' }).result;
+    const failing = run({ newNumber: () => 'LV-EEEEEEE2', layout: 'multi-step' });
+    await failing.result;
+    expect(failing.tracked).toEqual([
+      {
+        name: 'checkout_error',
+        userId: USER.id,
+        properties: { layout: 'multi-step', reason: 'persist_failed' },
+      },
+    ]);
+  });
+
+  it('no tracked event nor log line contains the customer name, street or city', async () => {
+    const ok = run({ newNumber: () => 'LV-NNNNNNN2' });
+    await ok.result;
+    await run({ newNumber: () => 'LV-NNNNNNN2' }).result;
+    const failing = run({ newNumber: () => 'LV-NNNNNNN2' });
+    await failing.result;
+
+    for (const captured of [ok, failing]) {
+      const everything = JSON.stringify([captured.tracked, captured.lines]);
+      expect(everything).not.toContain(contact.name);
+      expect(everything).not.toContain(contact.address);
+      expect(everything).not.toContain(contact.city);
+    }
+    expect(failing.lines.some((line) => line.msg === 'order could not be stored')).toBe(true);
+  });
+});

@@ -22,6 +22,9 @@ export default defineConfig({
       LEVER_ADAPTER: 'stub',
       // Only the per-browser overrides of each test apply.
       LEVER_STUB_OVERRIDES: '',
+      // Completing an order writes to store_orders (store-002 D6); the local compose database.
+      DATABASE_URL:
+        process.env.DATABASE_URL ?? 'postgres://lever:lever-local-password@localhost:5432/lever',
       LOG_LEVEL: 'warn',
     },
   },

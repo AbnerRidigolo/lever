@@ -82,3 +82,11 @@ export function FormError({ show }: { show: boolean }) {
     </p>
   ) : null;
 }
+
+export function PersistError({ show }: { show: boolean }) {
+  return show ? (
+    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+      Não foi possível registrar o pedido agora. Seu carrinho foi mantido; tente de novo.
+    </p>
+  ) : null;
+}
