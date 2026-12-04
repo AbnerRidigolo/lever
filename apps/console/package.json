@@ -17,6 +17,7 @@
     "@auth/drizzle-adapter": "1.11.3",
     "@lever/db": "workspace:*",
     "@lever/schemas": "workspace:*",
+    "@lever/stats": "workspace:*",
     "@opentelemetry/exporter-trace-otlp-http": "0.223.0",
     "@opentelemetry/instrumentation-http": "0.223.0",
     "@opentelemetry/sdk-node": "0.223.0",

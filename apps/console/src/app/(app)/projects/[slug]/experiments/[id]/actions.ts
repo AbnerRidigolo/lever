@@ -3,9 +3,10 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionState } from '@/lib/action-state';
-import { planFromForm, metricsFromForm } from '@/lib/form';
+import { metricsFromForm, planFromForm, sampleSizeFromForm } from '@/lib/form';
 import { runAction } from '@/server/action';
 import { setExperimentMetrics, setExperimentPlan } from '@/server/experiment-metrics';
+import { calculateExperimentSampleSize, type ExperimentSampleSize } from '@/server/sample-size';
 
 export async function setExperimentMetricsAction(
   slug: string,
@@ -31,4 +32,15 @@ export async function setExperimentPlanAction(
   }, 'Plano salvo');
   revalidatePath(`/projects/${slug}/experiments/${experimentId}`);
   return state;
+}
+
+export async function calculateSampleSizeAction(
+  slug: string,
+  experimentId: string,
+  _state: ActionState<ExperimentSampleSize>,
+  form: FormData,
+): Promise<ActionState<ExperimentSampleSize>> {
+  return runAction((ctx) =>
+    calculateExperimentSampleSize(ctx, { slug }, experimentId, sampleSizeFromForm(form)),
+  );
 }

@@ -135,3 +135,30 @@ export function planFromForm(form: FormData): unknown {
     power: optionalNumber(text(form, 'power')) ?? Number.NaN,
   };
 }
+
+/** Number from a required text field: empty or unparsable is NaN for the schema to reject. */
+function requiredNumber(raw: string): number {
+  return optionalNumber(raw) ?? Number.NaN;
+}
+
+/**
+ * Sample-size calculator fields (002/AC-5.2): only the fields of the chosen metric type are sent.
+ * The variant count is not here: it comes from the experiment (002/AC-5.3).
+ */
+export function sampleSizeFromForm(form: FormData): Record<string, unknown> {
+  const metricType = text(form, 'metricType');
+  const shared = {
+    metricType,
+    mde: { kind: text(form, 'mdeKind'), value: requiredNumber(text(form, 'mde')) },
+    alpha: requiredNumber(text(form, 'alpha')),
+    power: requiredNumber(text(form, 'power')),
+  };
+  if (metricType === 'mean') {
+    return {
+      ...shared,
+      baseMean: requiredNumber(text(form, 'baseMean')),
+      baseSd: requiredNumber(text(form, 'baseSd')),
+    };
+  }
+  return { ...shared, baseRate: requiredNumber(text(form, 'baseRate')) };
+}

@@ -157,7 +157,13 @@ export default async function ExperimentPage({
         catalog={catalog}
         canEdit={canEdit && !completed}
       />
-      <PlanSection slug={slug} experimentId={id} setup={setup} canEdit={canEdit && !completed} />
+      <PlanSection
+        slug={slug}
+        experimentId={id}
+        setup={setup}
+        variants={experiment.variants.length}
+        canEdit={canEdit && !completed}
+      />
 
       <Card title="Histórico">
         <History entries={history.entries} />

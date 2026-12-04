@@ -3,20 +3,37 @@ import { LockNotice } from '@/components/lock-notice';
 import { Card, Field, Input, Select } from '@/components/ui';
 import type { ExperimentSetup } from '@/server/experiment-metrics';
 
-import { setExperimentPlanAction } from './actions';
+import { calculateSampleSizeAction, setExperimentPlanAction } from './actions';
+import { SampleSizeCalculator } from './sample-size-calculator';
 
 export function PlanSection({
   slug,
   experimentId,
   setup,
+  variants,
   canEdit,
 }: {
   slug: string;
   experimentId: string;
   setup: ExperimentSetup;
+  variants: number;
   canEdit: boolean;
 }) {
   const { plan } = setup;
+  // Viewers and completed experiments keep the calculation, but cannot save its result.
+  const calculator = (
+    <div className="mt-4 border-t pt-4">
+      <SampleSizeCalculator
+        slug={slug}
+        experimentId={experimentId}
+        calculate={calculateSampleSizeAction.bind(null, slug, experimentId)}
+        alpha={plan.alpha}
+        power={plan.power}
+        variants={variants}
+        canUse={canEdit && !setup.locked}
+      />
+    </div>
+  );
 
   if (!canEdit) {
     return (
@@ -33,6 +50,7 @@ export function PlanSection({
           <div>Nível de significância (α): {plan.alpha}</div>
           <div>Poder: {plan.power}</div>
         </dl>
+        {calculator}
       </Card>
     );
   }
@@ -93,6 +111,7 @@ export function PlanSection({
           <SubmitButton disabled={setup.locked}>Salvar plano</SubmitButton>
         </div>
       </ActionForm>
+      {calculator}
     </Card>
   );
 }
