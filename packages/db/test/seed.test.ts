@@ -17,6 +17,9 @@ import {
   flagEnvironments,
   flags,
   metrics,
+  experimentVariantModels,
+  modelDeployments,
+  modelVersions,
   projectMembers,
   projects,
   users,
@@ -123,7 +126,7 @@ describe('seed', () => {
       .where(
         and(
           eq(auditLog.projectId, SEED_IDS.project),
-          inArray(auditLog.resourceType, ['flag', 'experiment']),
+          inArray(auditLog.resourceId, [SEED_IDS.newBannerFlag, SEED_IDS.checkoutLayoutExperiment]),
         ),
       )
       .orderBy(asc(auditLog.resourceType));
@@ -176,6 +179,7 @@ describe('seed', () => {
         eventName: 'checkout_error',
         direction: 'decrease',
       },
+      { key: 'reco-ctr', type: 'ratio', eventName: 'reco_click', direction: 'increase' },
       { key: 'revenue-per-user', type: 'mean', eventName: 'purchase', direction: 'increase' },
     ]);
     expect(rows.find((row) => row.key === 'revenue-per-user')?.valueProperty).toBe('revenueCents');
@@ -246,6 +250,8 @@ describe('seed', () => {
       metrics,
       experimentMetrics,
       auditLog,
+      modelVersions,
+      experimentVariantModels,
     ] as const;
     const countAll = () =>
       Promise.all(tables.map(async (table) => (await db.select({ n: count() }).from(table))[0]?.n));
@@ -253,5 +259,104 @@ describe('seed', () => {
     const before = await countAll();
     await seed(db);
     expect(await countAll()).toEqual(before);
+  });
+
+  it('003/AC-6.4: reco-model has v1 as control and v2 as treatment', async () => {
+    const [experiment] = await db
+      .select({ key: experiments.key, status: experiments.status })
+      .from(experiments)
+      .where(eq(experiments.id, SEED_IDS.recoModelExperiment));
+    expect(experiment).toEqual({ key: 'reco-model', status: 'draft' });
+
+    const variants = await db
+      .select({
+        key: experimentVariants.key,
+        weightBps: experimentVariants.weightBps,
+        isControl: experimentVariants.isControl,
+      })
+      .from(experimentVariants)
+      .where(eq(experimentVariants.experimentId, SEED_IDS.recoModelExperiment))
+      .orderBy(asc(experimentVariants.key));
+    expect(experimentVariantsSchema.parse(variants)).toEqual([
+      { key: 'v1', weightBps: 5_000, isControl: true },
+      { key: 'v2', weightBps: 5_000, isControl: false },
+    ]);
+
+    const statuses = await db
+      .select({ status: experimentEnvironments.status })
+      .from(experimentEnvironments)
+      .where(eq(experimentEnvironments.experimentId, SEED_IDS.recoModelExperiment));
+    expect(statuses.map((row) => row.status)).toEqual(['draft', 'draft']);
+  });
+
+  it('003/AC-6.4: reco-ctr is a ratio of reco_click over reco_impression and is the primary metric', async () => {
+    const [metric] = await db
+      .select({
+        type: metrics.type,
+        eventName: metrics.eventName,
+        denominatorEventName: metrics.denominatorEventName,
+        direction: metrics.direction,
+      })
+      .from(metrics)
+      .where(and(eq(metrics.projectId, SEED_IDS.project), eq(metrics.key, 'reco-ctr')));
+    expect(metric).toEqual({
+      type: 'ratio',
+      eventName: 'reco_click',
+      denominatorEventName: 'reco_impression',
+      direction: 'increase',
+    });
+
+    const [primary] = await db
+      .select({ metricKey: metrics.key })
+      .from(experimentMetrics)
+      .innerJoin(metrics, eq(metrics.id, experimentMetrics.metricId))
+      .where(
+        and(
+          eq(experimentMetrics.experimentId, SEED_IDS.recoModelExperiment),
+          eq(experimentMetrics.role, 'primary'),
+        ),
+      );
+    expect(primary?.metricKey).toBe('reco-ctr');
+  });
+
+  it('003/AC-6.4: checkout conversion is secondary and checkout error rate is the guardrail', async () => {
+    const rows = await db
+      .select({ metricKey: metrics.key, role: experimentMetrics.role })
+      .from(experimentMetrics)
+      .innerJoin(metrics, eq(metrics.id, experimentMetrics.metricId))
+      .where(eq(experimentMetrics.experimentId, SEED_IDS.recoModelExperiment))
+      .orderBy(asc(metrics.key));
+    expect(experimentMetricsSchema.parse(rows)).toEqual([
+      { metricKey: 'checkout-conversion', role: 'secondary' },
+      { metricKey: 'checkout-error-rate', role: 'guardrail' },
+      { metricKey: 'reco-ctr', role: 'primary' },
+    ]);
+  });
+
+  it('003/AC-6.4: the seed creates no model versions nor variant associations', async () => {
+    const versions = await db
+      .select({ n: count() })
+      .from(modelVersions)
+      .where(eq(modelVersions.projectId, SEED_IDS.project));
+    expect(versions[0]?.n).toBe(0);
+    const associations = await db
+      .select({ n: count() })
+      .from(experimentVariantModels)
+      .where(eq(experimentVariantModels.experimentId, SEED_IDS.recoModelExperiment));
+    expect(associations[0]?.n).toBe(0);
+    const deployments = await db
+      .select({ n: count() })
+      .from(modelDeployments)
+      .innerJoin(environments, eq(environments.id, modelDeployments.environmentId))
+      .where(eq(environments.projectId, SEED_IDS.project));
+    expect(deployments[0]?.n).toBe(0);
+  });
+
+  it('003/AC-6.4: records the creation of reco-model', async () => {
+    const rows = await db
+      .select({ action: auditLog.action })
+      .from(auditLog)
+      .where(eq(auditLog.resourceId, SEED_IDS.recoModelExperiment));
+    expect(rows).toEqual([{ action: 'create' }]);
   });
 });
