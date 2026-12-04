@@ -24,6 +24,9 @@ function fakeAdapter(answers: { flag?: () => FlagValue; variant?: () => string }
       Promise.resolve((answers.flag?.() ?? defaultValue) as T),
     getVariant: (_key, _user, fallback) => Promise.resolve(answers.variant?.() ?? fallback),
     track: () => undefined,
+    eventMetrics: () => {
+      throw new Error('boom');
+    },
     configAgeSeconds: () => {
       throw new Error('boom');
     },

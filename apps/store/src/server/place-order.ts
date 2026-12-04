@@ -29,6 +29,8 @@ export interface PlaceOrderDeps {
   track: (name: string, properties: EventProperties) => void;
   cookies: CookieWriter;
   logger: Logger;
+  /** Counts the outcome of the INSERT (metric `lever_store_orders_total`). */
+  orderOutcome?: (outcome: 'persisted' | 'failed') => void;
   now?: () => Date;
   newNumber?: () => string;
 }
@@ -79,10 +81,12 @@ export async function placeOrder(
       { orderNumber: drafted.number, layout: input.layout, ...safeErrorInfo(error) },
       'order could not be stored',
     );
+    deps.orderOutcome?.('failed');
     deps.track('checkout_error', { layout: input.layout, reason: 'persist_failed' });
     return { status: 'persist_failed' };
   }
 
+  deps.orderOutcome?.('persisted');
   deps.track('purchase', {
     orderId: order.number,
     revenueCents: order.totalCents,

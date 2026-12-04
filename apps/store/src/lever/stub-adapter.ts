@@ -48,6 +48,7 @@ export function createStubAdapter(options: {
       options.onTrack?.(name);
     },
 
+    eventMetrics: () => null,
     configAgeSeconds: () => null,
     configVersion: () => null,
   };

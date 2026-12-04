@@ -50,6 +50,7 @@ export const getLever = cache(async (): Promise<LeverAdapter> => {
   const metrics = storeMetrics();
   const lever = withSafety(await createAdapter(), { logger, observer: metrics.observer });
   metrics.setConfigSource(lever);
+  metrics.setEventSource(lever);
   return lever;
 });
 

@@ -41,6 +41,7 @@ function capturingLever() {
     track: (name, user, properties) => {
       tracked.push({ name, userId: user.id, properties });
     },
+    eventMetrics: () => null,
     configAgeSeconds: () => null,
     configVersion: () => null,
   };
@@ -70,6 +71,7 @@ function run(options: {
   newNumber: () => string;
   layout?: 'one-page' | 'multi-step';
   getDb?: () => Database;
+  orderOutcome?: (outcome: 'persisted' | 'failed') => void;
 }) {
   const lever = capturingLever();
   const cookies = cookieJar();
@@ -81,6 +83,7 @@ function run(options: {
     cookies: cookies.jar,
     logger: lever.logger,
     newNumber: options.newNumber,
+    ...(options.orderOutcome === undefined ? {} : { orderOutcome: options.orderOutcome }),
   };
   const cart = cartView();
   const result = placeOrder(deps, {
@@ -207,5 +210,14 @@ describe('placeOrder (store-002 T3)', () => {
     expect(logged).not.toContain(contact.name);
     expect(logged).not.toContain(contact.address);
     expect(logged).not.toContain(contact.city);
+  });
+
+  it('order outcome is reported as persisted after the insert and as failed when it fails', async () => {
+    const outcomes: string[] = [];
+    const orderOutcome = (outcome: string) => outcomes.push(outcome);
+
+    await run({ newNumber: () => 'LV-OOOOOOO2', orderOutcome }).result;
+    await run({ newNumber: () => 'LV-OOOOOOO2', orderOutcome }).result;
+    expect(outcomes).toEqual(['persisted', 'failed']);
   });
 });

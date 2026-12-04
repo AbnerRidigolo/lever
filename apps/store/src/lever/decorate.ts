@@ -56,6 +56,14 @@ export function withSafety(
       }
     },
 
+    eventMetrics() {
+      try {
+        return adapter.eventMetrics();
+      } catch {
+        return null;
+      }
+    },
+
     configAgeSeconds() {
       try {
         return adapter.configAgeSeconds();

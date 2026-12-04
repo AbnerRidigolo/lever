@@ -7,7 +7,7 @@
   "scripts": {
     "build": "next build",
     "dev": "node --env-file-if-exists=../../.env node_modules/next/dist/bin/next dev --port 3002",
-    "start": "node --env-file-if-exists=../../.env node_modules/next/dist/bin/next start --port 3002",
+    "start": "NEXT_MANUAL_SIG_HANDLE=1 node --env-file-if-exists=../../.env node_modules/next/dist/bin/next start --port 3002",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

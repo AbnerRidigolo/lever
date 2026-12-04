@@ -30,6 +30,7 @@ function leverThat(track: LeverAdapter['track']): LeverAdapter {
     getFlag: (_key, _user, defaultValue) => Promise.resolve(defaultValue),
     getVariant: (_key, _user, fallback) => Promise.resolve(fallback),
     track,
+    eventMetrics: () => null,
     configAgeSeconds: () => null,
     configVersion: () => null,
   };

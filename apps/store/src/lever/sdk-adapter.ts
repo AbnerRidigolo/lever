@@ -38,6 +38,7 @@ export function createSdkAdapter(client: SdkClient): LeverAdapter {
     track: (name, user, properties) => {
       client.track(name, user, properties);
     },
+    eventMetrics: () => client.getMetrics().events,
     configAgeSeconds() {
       const ageMs = client.getMetrics().configAgeMs;
       return ageMs === null ? null : ageMs / 1000;
@@ -99,4 +100,13 @@ export function sdkRuntime(options: {
   const created = startSdk(options);
   scope[GLOBAL_KEY] = created;
   return created;
+}
+
+/**
+ * Closes the client of this process, if one was started: the event queue is flushed within
+ * `closeTimeoutMs` (store-002 D8). Never rejects: `close()` does not.
+ */
+export async function closeSdkRuntime(): Promise<void> {
+  const runtime = (globalThis as GlobalWithSdk)[GLOBAL_KEY];
+  if (runtime !== undefined) await runtime.client.close();
 }

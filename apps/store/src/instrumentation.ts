@@ -1,8 +1,14 @@
 // Loaded by Next.js once per server process. Traces are exported over OTLP only when
-// OTEL_EXPORTER_OTLP_ENDPOINT is set (store plan, D8).
+// OTEL_EXPORTER_OTLP_ENDPOINT is set (store plan, D8). On SIGTERM the SDK event queue is
+// flushed (store-002 D8).
 export async function register(): Promise<void> {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+
+  const { registerShutdownHandler } = await import('@/lever/shutdown');
+  registerShutdownHandler();
+
   const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  if (process.env.NEXT_RUNTIME !== 'nodejs' || endpoint === undefined || endpoint === '') return;
+  if (endpoint === undefined || endpoint === '') return;
 
   const [{ NodeSDK }, { OTLPTraceExporter }, { HttpInstrumentation }] = await Promise.all([
     import('@opentelemetry/sdk-node'),

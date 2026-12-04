@@ -55,6 +55,14 @@ function fakeClient(answers: {
 }
 
 describe('SDK adapter (store plan T12)', () => {
+  it('002/AC-10.3: exposes the event delivery counters of the client, or null without events', () => {
+    const events = { enqueued: 4, sent: 3, retried: 1, dropped: 0, rejected: 0, queueSize: 1 };
+    expect(createSdkAdapter(fakeClient({ metrics: { events } }).client).eventMetrics()).toEqual(
+      events,
+    );
+    expect(createSdkAdapter(fakeClient({}).client).eventMetrics()).toBeNull();
+  });
+
   it('AC-5.1, AC-8.2: passes flags through the typed overload of the default value', async () => {
     const { client, calls } = fakeClient({ flag: () => true });
     const adapter = createSdkAdapter(client);

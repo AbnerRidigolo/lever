@@ -17,6 +17,7 @@ import { getIdentity } from '@/server/context';
 import { COOKIES, cookieOptions } from '@/server/cookies';
 import { storeDb } from '@/server/db';
 import { logger } from '@/server/logger';
+import { storeMetrics } from '@/server/metrics';
 import { placeOrder } from '@/server/place-order';
 
 function fields(formData: FormData): Record<string, unknown> {
@@ -69,7 +70,15 @@ export async function placeOrderAction(formData: FormData): Promise<void> {
 
   const identity = await getIdentity();
   const result = await placeOrder(
-    { getDb: storeDb, track: trackEvent, cookies: await cookies(), logger },
+    {
+      getDb: storeDb,
+      track: trackEvent,
+      cookies: await cookies(),
+      logger,
+      orderOutcome: (outcome) => {
+        storeMetrics().orderOutcome(outcome);
+      },
+    },
     { cart, contact: draft.contact, delivery: draft.delivery, layout, userId: identity.user.id },
   );
   if (result.status === 'placed') redirect('/checkout/confirmation');

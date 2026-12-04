@@ -1,11 +1,20 @@
 import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 
-import type { EvaluationObserver, LeverAdapter } from '@/lever/adapter';
+import type { EvaluationObserver, EventDeliveryMetrics, LeverAdapter } from '@/lever/adapter';
 
 // SDK metrics exposed by the store (spec 001 section 10, store plan D8). "Evaluations per
-// second" is `rate(lever_sdk_evaluations_total[1m])` in Prometheus.
+// second" is `rate(lever_sdk_evaluations_total[1m])` in Prometheus. The event delivery metrics
+// and the order outcomes are those of store-002 (D7).
 
 export type ConfigSource = Pick<LeverAdapter, 'configAgeSeconds' | 'configVersion'>;
+export type EventSource = Pick<LeverAdapter, 'eventMetrics'>;
+
+const NO_EVENTS: EventSource = { eventMetrics: () => null };
+
+export const EVENT_OUTCOMES = ['enqueued', 'sent', 'retried', 'dropped', 'rejected'] as const;
+export type EventOutcome = (typeof EVENT_OUTCOMES)[number];
+
+export type OrderOutcome = 'persisted' | 'failed';
 
 const NO_CONFIG: ConfigSource = { configAgeSeconds: () => null, configVersion: () => null };
 
@@ -14,6 +23,10 @@ export interface StoreMetrics {
   observer: EvaluationObserver;
   /** Where the configuration age and version come from: the adapter in use. */
   setConfigSource(source: ConfigSource): void;
+  /** Where the SDK event counters come from: the adapter in use. */
+  setEventSource(source: EventSource): void;
+  /** Counts a completed order (`persisted`) or one whose INSERT failed (`failed`). */
+  orderOutcome(outcome: OrderOutcome): void;
 }
 
 export function createStoreMetrics(
@@ -60,6 +73,46 @@ export function createStoreMetrics(
     },
   });
 
+  let events: EventSource = NO_EVENTS;
+  // The SDK counters are cumulative; the Prometheus counter follows them by their growth since
+  // the last collection, so it only ever grows and a restart of the client does not subtract.
+  const lastSeen = new Map<EventOutcome, number>();
+  const sdkEvents = new Counter({
+    name: 'lever_store_sdk_events_total',
+    help: 'Events handled by the SDK event queue, by outcome (enqueued, sent, retried, dropped, rejected)',
+    labelNames: ['outcome'] as const,
+    registers: [registry],
+    collect() {
+      const snapshot = events.eventMetrics();
+      if (snapshot === null) return;
+      for (const outcome of EVENT_OUTCOMES) {
+        const current = snapshot[outcome];
+        const previous = lastSeen.get(outcome) ?? 0;
+        // A value below the last one means a new client: count it from zero.
+        this.inc({ outcome }, current >= previous ? current - previous : current);
+        lastSeen.set(outcome, current);
+      }
+    },
+  });
+  for (const outcome of EVENT_OUTCOMES) sdkEvents.inc({ outcome }, 0);
+  new Gauge({
+    name: 'lever_store_sdk_event_queue_size',
+    help: 'Events waiting in the SDK queue (0 when events are not being sent)',
+    registers: [registry],
+    collect() {
+      const snapshot: EventDeliveryMetrics | null = events.eventMetrics();
+      this.set(snapshot?.queueSize ?? 0);
+    },
+  });
+
+  const orders = new Counter({
+    name: 'lever_store_orders_total',
+    help: 'Checkout results: the order was written to store_orders (persisted) or the write failed',
+    labelNames: ['outcome'] as const,
+    registers: [registry],
+  });
+  for (const outcome of ['persisted', 'failed'] as const) orders.inc({ outcome }, 0);
+
   return {
     registry,
     observer: {
@@ -72,6 +125,12 @@ export function createStoreMetrics(
     },
     setConfigSource(source) {
       config = source;
+    },
+    setEventSource(source) {
+      events = source;
+    },
+    orderOutcome(outcome) {
+      orders.inc({ outcome });
     },
   };
 }
