@@ -4,8 +4,10 @@ import { redirect } from 'next/navigation';
 import { CheckoutMultiStep } from '@/components/checkout-multi-step';
 import { CheckoutOnePage } from '@/components/checkout-one-page';
 import { OrderSummary } from '@/components/order-summary';
+import { TrackPageView } from '@/components/track-page-view';
 import { Badge, PageTitle } from '@/components/ui';
 import { getCheckoutLayout } from '@/lever';
+import { trackEvent } from '@/lever/events';
 import { readCartView } from '@/server/cart-cookie';
 import { parseCheckoutDraft, resolveStep } from '@/server/checkout';
 import { COOKIES } from '@/server/cookies';
@@ -27,9 +29,15 @@ export default async function CheckoutPage({
   const draft = parseCheckoutDraft((await cookies()).get(COOKIES.checkout)?.value);
   const error = params.error === '1';
   const persistError = params.error === 'persist';
+  // First render of the checkout: nothing typed yet (no saved draft) and no step or error in
+  // the URL. A reload before the first save counts again; that is accepted for a funnel event.
+  if (draft === undefined && params.step === undefined && params.error === undefined) {
+    trackEvent('checkout_start', { layout });
+  }
 
   return (
     <div data-checkout-layout={layout} className="flex flex-col gap-6">
+      <TrackPageView path="/checkout" />
       <div className="flex flex-wrap items-center gap-3">
         <PageTitle>Finalizar compra</PageTitle>
         <Badge tone="amber">
