@@ -37,3 +37,14 @@ export const AUTHOR_READY = env.LEVER_E2E_AUTHOR_READY === '1';
 export const AUTHOR_PENDING_REASON =
   'needs the author evaluation in @lever/evaluation (still not implemented); ' +
   'run with LEVER_E2E_AUTHOR_READY=1 once it lands';
+
+/** Collector of these tests (store-002 T6): 4103, apart from the default 4100 of its own dev run. */
+export const COLLECTOR_URL = 'http://127.0.0.1:4103';
+/**
+ * Recording proxy in front of the collector (e2e/sdk/collector-tap.ts): the store sends its
+ * events here, the proxy keeps a copy and forwards them, so the tests can read the event names,
+ * user ids and properties the collector received.
+ */
+export const TAP_URL = 'http://127.0.0.1:4104';
+/** The same store build without LEVER_COLLECTOR_URL, the baseline of the latency check (AC-10.4). */
+export const STORE_NO_EVENTS_URL = 'http://localhost:3103';
