@@ -66,11 +66,8 @@ export async function calculateExperimentSampleSize(
 
   const parsed = sampleSizeInputSchema.parse({ ...form, variants });
   const outcome = calculateSampleSize(parsed, compute);
-  if (!outcome.ok) {
-    throw outcome.reason === 'unavailable'
-      ? new DomainError('service_unavailable', SAMPLE_SIZE_UNAVAILABLE_MESSAGE)
-      : new DomainError('validation_failed', 'Dados inválidos para o cálculo');
-  }
+  // The input was parsed above, so the only failure left is an unavailable calculation.
+  if (!outcome.ok) throw new DomainError('service_unavailable', SAMPLE_SIZE_UNAVAILABLE_MESSAGE);
   return {
     perVariant: outcome.perVariant,
     mde: parsed.mde,

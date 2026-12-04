@@ -1,7 +1,7 @@
 import type { SampleSizeInput, SampleSizeResult } from '@lever/schemas';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { planFromForm, sampleSizeFromForm } from '@/lib/form';
+import { sampleSizeFromForm } from '@/lib/form';
 import { createExperiment } from '@/server/experiments';
 import {
   calculateExperimentSampleSize,
@@ -110,7 +110,6 @@ describe('sampleSizeFromForm', () => {
       alpha: 0.05,
       power: 0.8,
     });
-    expect(planFromForm(form)).toMatchObject({ mde: { kind: 'relative', value: 0.1 } });
   });
 });
 

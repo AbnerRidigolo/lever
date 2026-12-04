@@ -22,6 +22,7 @@ export function SampleSizeCalculator({
   alpha,
   power,
   variants,
+  canUse,
 }: {
   slug: string;
   experimentId: string;
@@ -29,17 +30,27 @@ export function SampleSizeCalculator({
   alpha: number;
   power: number;
   variants: number;
+  /** Whether the user may save the result as the experiment's plan. */
+  canUse: boolean;
 }) {
   const [metricType, setMetricType] = useState<'conversion' | 'mean'>('conversion');
-  const [state, formAction] = useActionState(calculate, { status: 'idle' });
+  const [state, formAction, pending] = useActionState(calculate, { status: 'idle' });
+  // Any edit makes the last result stale, so it is hidden until the next calculation.
+  const [stale, setStale] = useState(false);
+  const shown = stale || pending ? ({ status: 'idle' } as const) : state;
 
   return (
     <section aria-label="Calculadora de tamanho de amostra" className="flex flex-col gap-3">
       <h3 className="text-sm font-medium">Calculadora de tamanho de amostra</h3>
       <form
         className="flex flex-col gap-3"
+        onChange={() => {
+          setStale(true);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
+          if (pending) return;
+          setStale(false);
           const data = new FormData(event.currentTarget);
           startTransition(() => {
             formAction(data);
@@ -91,25 +102,29 @@ export function SampleSizeCalculator({
         </div>
         <p className="text-sm">Variantes do experimento: {variants}</p>
         <div>
-          <Button type="submit">Calcular</Button>
+          <Button type="submit" disabled={pending}>
+            Calcular
+          </Button>
         </div>
       </form>
-      <ActionMessage state={state} />
-      {state.status === 'success' && state.data !== undefined ? (
+      <ActionMessage state={shown} />
+      {shown.status === 'success' && shown.data !== undefined ? (
         <div className="flex flex-col gap-2">
           <p role="status" className="text-sm">
-            Tamanho de amostra por variante: <strong>{state.data.perVariant}</strong>
+            Tamanho de amostra por variante: <strong>{shown.data.perVariant}</strong>
           </p>
-          <ActionForm action={setExperimentPlanAction.bind(null, slug, experimentId)}>
-            <input type="hidden" name="plannedSampleSize" value={state.data.perVariant} />
-            <input type="hidden" name="mde" value={state.data.mde.value} />
-            <input type="hidden" name="mdeKind" value={state.data.mde.kind} />
-            <input type="hidden" name="alpha" value={state.data.alpha} />
-            <input type="hidden" name="power" value={state.data.power} />
-            <div>
-              <SubmitButton variant="secondary">Usar este tamanho</SubmitButton>
-            </div>
-          </ActionForm>
+          {canUse ? (
+            <ActionForm action={setExperimentPlanAction.bind(null, slug, experimentId)}>
+              <input type="hidden" name="plannedSampleSize" value={shown.data.perVariant} />
+              <input type="hidden" name="mde" value={shown.data.mde.value} />
+              <input type="hidden" name="mdeKind" value={shown.data.mde.kind} />
+              <input type="hidden" name="alpha" value={shown.data.alpha} />
+              <input type="hidden" name="power" value={shown.data.power} />
+              <div>
+                <SubmitButton variant="secondary">Usar este tamanho</SubmitButton>
+              </div>
+            </ActionForm>
+          ) : null}
         </div>
       ) : null}
     </section>
