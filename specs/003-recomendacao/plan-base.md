@@ -159,7 +159,15 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 5. Execução
 
-_(vazio; preenchido durante a execução)_
+| Tarefa | Commit                                                                                 | Resultado                                                                             |
+| ------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| T1     | `55ce7a5` feat(schemas): add product and recommendation contracts                      | schemas: 140 testes passando                                                          |
+| T2     | `ab1a812` feat(db): add products, model registry, embeddings and online feature tables | migration `0005` gerada; único ajuste manual: `CREATE EXTENSION IF NOT EXISTS vector` |
+| T3     | `47079c2` feat(db): seed the synthetic catalog of about 2,000 products                 | 24 primeiros idênticos ao `products.json` da loja                                     |
+| T4     | `126f48e` feat(db): seed the reco-model experiment and the reco-ctr metric             | testes do seed da 001/002 ajustados ao novo experimento e à nova métrica              |
+| T5     | `08f8c86` chore: document phase 3 variables and run the full checks                    | lint, typecheck e testes dos dependentes passando                                     |
+
+Ajustes da revisão final num commit à parte.
 
 ## 6. Perguntas para o autor
 

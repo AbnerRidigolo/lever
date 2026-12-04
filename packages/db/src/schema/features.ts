@@ -34,6 +34,10 @@ export const productFeaturesOnline = pgTable(
     environmentId: uuid('environment_id')
       .notNull()
       .references(() => environments.id, { onDelete: 'cascade' }),
+    /**
+     * Public `prd-NNNN` key, deliberately without a foreign key (spec 003, section 7.1): this
+     * table is per environment, while `products` is per project and keyed by uuid.
+     */
     productId: text('product_id').notNull(),
     features: jsonb('features').$type<OnlineFeatures>().notNull(),
     featureSchemaVersion: text('feature_schema_version').notNull(),

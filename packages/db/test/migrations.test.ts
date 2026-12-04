@@ -1,12 +1,10 @@
-import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import { describe, expect, it } from 'vitest';
-
-import { inject } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 
 import { createDb } from '../src/client.js';
 import { MIGRATIONS_FOLDER, runMigrations } from '../src/migrate.js';
@@ -90,9 +88,9 @@ describe('migrations', () => {
     const url = new URL(inject('databaseUrl'));
     url.pathname = `/${name}`;
     const upgrade = createDb(url.toString(), { maxConnections: 1 });
+    // Migrations folder truncated at 0004: the state before this phase.
+    const folder = await mkdtemp(join(tmpdir(), 'lever-migrations-'));
     try {
-      // Migrations folder truncated at 0004: the state before this phase.
-      const folder = await mkdtemp(join(tmpdir(), 'lever-migrations-'));
       await cp(MIGRATIONS_FOLDER, folder, { recursive: true });
       const journalPath = join(folder, 'meta', '_journal.json');
       const journal = JSON.parse(await readFile(journalPath, 'utf8')) as {
@@ -118,6 +116,8 @@ describe('migrations', () => {
       expect(Number(after[0]?.count)).toBe(1);
     } finally {
       await upgrade.close();
+      await db.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`));
+      await rm(folder, { recursive: true, force: true });
     }
   });
 });

@@ -97,6 +97,7 @@ export const modelVersionSchema = z.object({
   featureSchemaVersion: z.string().min(1).max(64),
   offlineMetrics: offlineMetricsSchema,
   dataThrough: z.iso.datetime({ offset: true }),
+  /** Status in one environment; stored per environment in `model_deployments`. */
   status: modelStatusSchema,
 });
 export type ModelVersion = z.infer<typeof modelVersionSchema>;
