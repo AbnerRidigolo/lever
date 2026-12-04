@@ -4,6 +4,7 @@ import { findProductById, listProducts } from '@/catalog/catalog';
 import { viewCart } from '@/server/cart';
 import {
   checkoutDraftSchema,
+  contactSchema,
   createOrder,
   lastOrderSchema,
   mergeDraft,
@@ -13,7 +14,12 @@ import {
   type CheckoutDraft,
 } from '@/server/checkout';
 
-const contact = { name: 'Pessoa Fictícia', address: 'Rua Imaginária, 100', city: 'Cidade Demo' };
+const contact = {
+  name: 'Pessoa Fictícia',
+  address: 'Rua Imaginária, 100',
+  city: 'Cidade Demo',
+  state: 'SP',
+} as const;
 const delivery = { shipping: 'express', payment: 'pix' } as const;
 
 describe('AC-8.3: multi-step checkout steps', () => {
@@ -33,6 +39,15 @@ describe('AC-8.3: multi-step checkout steps', () => {
   it('AC-8.3: a draft from the one-page layout restarts at step 1 with its data', () => {
     const draft: CheckoutDraft = { layout: 'one-page', contact, delivery };
     expect(resolveStep('3', draft)).toBe(1);
+  });
+});
+
+describe('contact state (store-002 D3)', () => {
+  it('contact without a state is rejected', () => {
+    const { state: _state, ...withoutState } = contact;
+    expect(contactSchema.safeParse(withoutState).success).toBe(false);
+    expect(contactSchema.safeParse({ ...contact, state: 'XX' }).success).toBe(false);
+    expect(contactSchema.safeParse(contact).success).toBe(true);
   });
 });
 

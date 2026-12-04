@@ -75,7 +75,7 @@ export function CheckoutMultiStep({
             <dd>{draft.contact.name}</dd>
             <dt className="text-neutral-500">Endereço</dt>
             <dd>
-              {draft.contact.address}, {draft.contact.city}
+              {draft.contact.address}, {draft.contact.city} - {draft.contact.state}
             </dd>
             <dt className="text-neutral-500">Frete</dt>
             <dd>{SHIPPING[draft.delivery.shipping].label}</dd>

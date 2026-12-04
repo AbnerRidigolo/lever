@@ -290,6 +290,9 @@ importers:
 
   apps/store:
     dependencies:
+      '@lever/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@lever/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -311,6 +314,9 @@ importers:
       clsx:
         specifier: 2.1.1
         version: 2.1.1
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.9.1)(postgres@3.4.9)
       next:
         specifier: 16.4.2
         version: 16.4.2(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.64.1)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -336,15 +342,15 @@ importers:
       '@lever/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@lever/db':
-        specifier: workspace:*
-        version: link:../../packages/db
       '@playwright/test':
         specifier: 1.64.1
         version: 1.64.1
       '@tailwindcss/postcss':
         specifier: 4.3.3
         version: 4.3.3
+      '@testcontainers/postgresql':
+        specifier: 12.2.1
+        version: 12.2.1
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -354,9 +360,6 @@ importers:
       '@types/react-dom':
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.0)
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@opentelemetry/api@1.9.1)(postgres@3.4.9)
       eslint:
         specifier: 10.12.0
         version: 10.12.0(jiti@2.7.0)

@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 
+import { brazilianStateSchema } from '@lever/schemas';
 import { z } from 'zod';
 
 import { checkoutLayoutSchema, type CheckoutLayout } from '@/lever/keys';
@@ -14,6 +15,8 @@ export const contactSchema = z.object({
   name: z.string().trim().min(2).max(80),
   address: z.string().trim().min(5).max(160),
   city: z.string().trim().min(2).max(80),
+  // UF: the ETL needs it (`etlOrderSchema`, store-002 D3).
+  state: brazilianStateSchema,
 });
 export type Contact = z.infer<typeof contactSchema>;
 

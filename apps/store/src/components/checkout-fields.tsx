@@ -1,3 +1,5 @@
+import { BRAZILIAN_STATES } from '@lever/schemas';
+
 import {
   PAYMENT_LABELS,
   PAYMENT_OPTIONS,
@@ -27,6 +29,18 @@ export function ContactFields({ defaults }: { defaults: Contact | undefined }) {
       </Field>
       <Field label="Cidade">
         <Input name="city" required minLength={2} maxLength={80} defaultValue={defaults?.city} />
+      </Field>
+      <Field label="Estado (UF)">
+        <Select name="state" required defaultValue={defaults?.state ?? ''}>
+          <option value="" disabled>
+            Selecione
+          </option>
+          {BRAZILIAN_STATES.map((uf) => (
+            <option key={uf} value={uf}>
+              {uf}
+            </option>
+          ))}
+        </Select>
       </Field>
     </fieldset>
   );
