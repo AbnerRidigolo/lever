@@ -127,3 +127,16 @@ seeds:
         category: varchar
         price_cents: integer
         active: boolean
+  - name: golden_expected_ranker_training_set
+    config:
+      column_types:
+        environment_id: varchar
+        recommendation_id: varchar
+        user_id: varchar
+        slot: varchar
+        model_version: varchar
+        product_id: varchar
+        position: integer
+        split: varchar
+        clicked: boolean
+        purchased_within_24h: boolean
