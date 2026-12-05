@@ -1,7 +1,7 @@
 import type { LeverClient, LeverEventMetrics } from '@lever/sdk';
 
 import { createRng, deriveSeed } from '../random.js';
-import type { TrafficScenario } from '../scenario.js';
+import type { CheckoutScenario } from '../scenario.js';
 import {
   createSyntheticUser,
   simulateFunnel,
@@ -61,7 +61,7 @@ function assertNoLoss(events: LeverEventMetrics | null, final: boolean): void {
  * Users without a variant send nothing after `getVariant`. Closes the client in every case.
  */
 export async function runSdkDriver(
-  scenario: TrafficScenario,
+  scenario: CheckoutScenario,
   client: DriverClient,
   options: SdkDriverOptions = {},
 ): Promise<DriverResult> {

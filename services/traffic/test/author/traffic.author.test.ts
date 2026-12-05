@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTrafficClient } from '../../src/client.js';
 import { runSdkDriver } from '../../src/drivers/sdk.js';
 import { buildReport, type TrafficReport } from '../../src/report.js';
-import { parseScenario } from '../../src/scenario.js';
+import { parseCheckoutScenario } from '../../src/scenario.js';
 import { scenarioInput } from '../fixtures.js';
 import { startStack, type TestStack } from '../stack.js';
 
@@ -13,7 +13,7 @@ let exposures: Record<string, number>;
 
 beforeAll(async () => {
   stack = await startStack();
-  const scenario = parseScenario(scenarioInput({ users: 1000, seed: 10 }));
+  const scenario = parseCheckoutScenario(scenarioInput({ users: 1000, seed: 10 }));
   const client = createTrafficClient({
     apiKey: stack.apiKey,
     decisionUrl: stack.decision.url,

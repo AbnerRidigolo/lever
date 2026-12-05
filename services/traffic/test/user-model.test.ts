@@ -2,7 +2,7 @@ import { trackEventSchema } from '@lever/schemas';
 import { describe, expect, it } from 'vitest';
 
 import { createRng, deriveSeed } from '../src/random.js';
-import { parseScenario, type TrafficScenario } from '../src/scenario.js';
+import { parseCheckoutScenario, type CheckoutScenario } from '../src/scenario.js';
 import {
   createSyntheticUser,
   simulateUser,
@@ -12,9 +12,9 @@ import {
 import { scenarioInput } from './fixtures.js';
 
 const N = 100_000;
-const scenario = parseScenario(scenarioInput({ attributes: { segment: 'synthetic' } }));
+const scenario = parseCheckoutScenario(scenarioInput({ attributes: { segment: 'synthetic' } }));
 
-function simulateMany(s: TrafficScenario, variantKey: string, n = N): SimulatedUser[] {
+function simulateMany(s: CheckoutScenario, variantKey: string, n = N): SimulatedUser[] {
   return Array.from({ length: n }, (_, index) =>
     simulateUser(s, createRng(deriveSeed(s.seed, index)), variantKey),
   );
@@ -34,7 +34,7 @@ describe('simulateUser', () => {
     const a = simulateMany(scenario, 'one-page', 500);
     const b = simulateMany(scenario, 'one-page', 500);
     expect(b).toEqual(a);
-    const other = simulateMany(parseScenario(scenarioInput({ seed: 43 })), 'one-page', 500);
+    const other = simulateMany(parseCheckoutScenario(scenarioInput({ seed: 43 })), 'one-page', 500);
     expect(other).not.toEqual(a);
   });
 
@@ -70,7 +70,7 @@ describe('simulateUser', () => {
   });
 
   it('a relative revenue lift scales the mean revenue of the treated variant', () => {
-    const lifted = parseScenario(
+    const lifted = parseCheckoutScenario(
       scenarioInput({
         effects: {
           'multi-step': {
@@ -111,7 +111,9 @@ describe('simulateUser', () => {
   });
 
   it('emits no history when history is disabled', () => {
-    const off = parseScenario(scenarioInput({ history: { correlation: 0, enabled: false } }));
+    const off = parseCheckoutScenario(
+      scenarioInput({ history: { correlation: 0, enabled: false } }),
+    );
     expect(simulateMany(off, 'one-page', 1000).every((user) => user.history.length === 0)).toBe(
       true,
     );

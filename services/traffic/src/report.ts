@@ -2,7 +2,7 @@ import type { LeverEventMetrics } from '@lever/sdk';
 import { z } from 'zod';
 
 import type { DriverResult } from './drivers/sdk.js';
-import { applyLift, KNOWN_VARIANTS, type TrafficScenario } from './scenario.js';
+import { applyLift, KNOWN_VARIANTS, type CheckoutScenario } from './scenario.js';
 
 const count = z.int().min(0);
 
@@ -40,7 +40,7 @@ export const trafficReportSchema = z.object({
 export type TrafficReport = z.infer<typeof trafficReportSchema>;
 
 export function buildReport(
-  scenario: TrafficScenario,
+  scenario: CheckoutScenario,
   result: DriverResult,
   sdk: LeverEventMetrics | null,
   mode: TrafficReport['mode'] = 'sdk',

@@ -66,6 +66,9 @@ export async function runTraffic(
   mode: CliArgs['mode'],
   deps: RunDeps,
 ): Promise<TrafficReport> {
+  if (scenario.experimentKey === 'reco-model') {
+    throw new TrafficRunError('the reco-model scenario is not supported yet');
+  }
   const onUser = (variantKey: string | null): void => {
     deps.metrics.users.inc({ variant: variantKey ?? 'none' });
   };

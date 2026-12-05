@@ -3,7 +3,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { runStoreDriver, SYNTHETIC_CONTACT, type StoreDriverResult } from '../src/drivers/store.js';
-import { parseScenario } from '../src/scenario.js';
+import { parseCheckoutScenario } from '../src/scenario.js';
 import { scenarioInput } from './fixtures.js';
 import { POSTGRES_IMAGE } from './postgres-image.js';
 import { freePort } from './service-process.js';
@@ -19,7 +19,7 @@ let onePage: StoreDriverResult;
 let multiStep: StoreDriverResult;
 
 // Everyone who reaches the checkout converts, so every visitor there places an order.
-const scenario = parseScenario(
+const scenario = parseCheckoutScenario(
   scenarioInput({
     users: 12,
     seed: 5,

@@ -1,4 +1,4 @@
-import type { TrafficScenario } from '../src/scenario.js';
+import type { CheckoutScenario, TrafficScenario } from '../src/scenario.js';
 
 /** A valid scenario as plain JSON; `overrides` replace top-level fields. */
 export function scenarioInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -22,4 +22,26 @@ export function scenarioInput(overrides: Record<string, unknown> = {}): Record<s
   };
 }
 
-export type { TrafficScenario };
+export type { CheckoutScenario, TrafficScenario };
+
+/** A valid `reco-model` scenario as plain JSON; `overrides` replace top-level fields. */
+export function recoScenarioInput(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    seed: 7,
+    users: 200,
+    experimentKey: 'reco-model',
+    environment: 'development',
+    rate: { concurrency: 1 },
+    recommendation: {
+      preference: { categoryAlpha: 0.3, priceSigma: 0.5, wCategory: 0.7, wPrice: 0.3 },
+      positionBias: { eta: 1 },
+      rates: { sessionRate: 1, baseCtr: 0.3, basePurchase: 0.2 },
+      slots: ['home'],
+      limit: 8,
+      historySessions: 3,
+    },
+    ...overrides,
+  };
+}
