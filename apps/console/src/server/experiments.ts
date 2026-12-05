@@ -19,6 +19,7 @@ import { requireRole, type ProjectRef } from './authz';
 import type { ServiceContext, Transaction } from './context';
 import { DomainError, isUniqueViolation } from './errors';
 import { generateSalt } from './flags';
+import { syncVariantModelStatuses } from './models';
 import { runMutation } from './mutation';
 import { segmentIdOf } from './segments';
 
@@ -263,6 +264,13 @@ export async function transitionExperiment(
     if (!canTransition(current.status, to)) {
       throw new DomainError('conflict', `Não é possível ir de ${current.status} para ${to}`);
     }
+
+    await syncVariantModelStatuses(
+      m,
+      experimentId,
+      { id: current.environmentId, key: current.environment },
+      to,
+    );
 
     await m.tx
       .update(experimentEnvironments)

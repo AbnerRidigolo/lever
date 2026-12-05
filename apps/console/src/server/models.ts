@@ -1,18 +1,23 @@
 import {
   environments,
+  experimentEnvironments,
   experiments,
   experimentVariants,
   experimentVariantModels,
   modelDeployments,
   modelVersions,
+  productFeaturesOnline,
+  userFeaturesOnline,
 } from '@lever/db';
 import {
+  canTransitionModelStatus,
   modelKindSchema,
   type EnvironmentKey,
+  type ExperimentStatus,
   type ModelKind,
   type ModelStatus,
 } from '@lever/schemas';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { variantModelsInputSchema, type VariantModelsInput } from '@/lib/form';
@@ -21,7 +26,7 @@ import { requireRole, type ProjectRef } from './authz';
 import type { ServiceContext, Transaction } from './context';
 import { DomainError } from './errors';
 import { isRunningAnywhere, loadForChange } from './experiments';
-import { runMutation } from './mutation';
+import { runMutation, type Mutation } from './mutation';
 
 export interface ModelAssociation {
   experimentId: string;
@@ -294,4 +299,198 @@ export async function setVariantModels(
       after: { variantModels: after },
     });
   });
+}
+
+export interface EnvironmentRef {
+  id: string;
+  key: EnvironmentKey;
+}
+
+interface LockedVersion {
+  id: string;
+  kind: ModelKind;
+  version: string;
+  featureSchemaVersion: string;
+  /** Status in the environment; `candidate` when there is no deployment row (D2). */
+  status: ModelStatus;
+}
+
+/** Versions with their status in one environment, deployment rows locked for the transaction. */
+async function lockVersionsIn(
+  tx: Transaction,
+  versionIds: readonly string[],
+  environmentId: string,
+): Promise<LockedVersion[]> {
+  if (versionIds.length === 0) return [];
+  const versions = await tx
+    .select({
+      id: modelVersions.id,
+      kind: modelVersions.kind,
+      version: modelVersions.version,
+      featureSchemaVersion: modelVersions.featureSchemaVersion,
+    })
+    .from(modelVersions)
+    .where(inArray(modelVersions.id, [...versionIds]))
+    .orderBy(asc(modelVersions.id));
+  const deployments = await tx
+    .select({ versionId: modelDeployments.modelVersionId, status: modelDeployments.status })
+    .from(modelDeployments)
+    .where(
+      and(
+        inArray(modelDeployments.modelVersionId, [...versionIds]),
+        eq(modelDeployments.environmentId, environmentId),
+      ),
+    )
+    .orderBy(asc(modelDeployments.id))
+    .for('update');
+  return versions.map((version) => ({
+    ...version,
+    status: deployments.find((row) => row.versionId === version.id)?.status ?? 'candidate',
+  }));
+}
+
+/** Writes a status change of one version in one environment, with its audit entry (D3). */
+async function changeStatus(
+  m: Mutation,
+  version: Pick<LockedVersion, 'id' | 'kind' | 'status'>,
+  environment: EnvironmentRef,
+  to: ModelStatus,
+): Promise<void> {
+  if (!canTransitionModelStatus(version.status, to)) {
+    throw new DomainError('conflict', `Não é possível ir de ${version.status} para ${to}`);
+  }
+  await m.tx
+    .insert(modelDeployments)
+    .values({
+      modelVersionId: version.id,
+      kind: version.kind,
+      environmentId: environment.id,
+      status: to,
+    })
+    .onConflictDoUpdate({
+      target: [modelDeployments.modelVersionId, modelDeployments.environmentId],
+      set: { status: to, updatedAt: new Date() },
+    });
+  m.audit({
+    action: 'update',
+    resourceType: 'model_version',
+    resourceId: version.id,
+    before: { environment: environment.key, status: version.status },
+    after: { environment: environment.key, status: to },
+  });
+}
+
+/** Feature schema versions of the online features in use in an environment (AC-3.6, D5). */
+async function onlineFeatureSchemas(tx: Transaction, environmentId: string): Promise<Set<string>> {
+  const [users, products] = await Promise.all([
+    tx
+      .selectDistinct({ version: userFeaturesOnline.featureSchemaVersion })
+      .from(userFeaturesOnline)
+      .where(eq(userFeaturesOnline.environmentId, environmentId)),
+    tx
+      .selectDistinct({ version: productFeaturesOnline.featureSchemaVersion })
+      .from(productFeaturesOnline)
+      .where(eq(productFeaturesOnline.environmentId, environmentId)),
+  ]);
+  return new Set([...users, ...products].map((row) => row.version));
+}
+
+/**
+ * Keeps the status of the associated model versions in step with an experiment that changes
+ * status in one environment (section 8.4). Called by `transitionExperiment` inside its mutation,
+ * after the experiment row is locked:
+ * - to `running`: every variant must be associated (D1) and each `candidate` version, whose
+ *   feature schema must match the online features (AC-3.6, D5), becomes `in_experiment`;
+ * - to `completed`: versions still `in_experiment` and not used by another running or paused
+ *   experiment in the environment go back to `candidate`.
+ * An experiment without associations is left alone, as in spec 001.
+ */
+export async function syncVariantModelStatuses(
+  m: Mutation,
+  experimentId: string,
+  environment: EnvironmentRef,
+  to: ExperimentStatus,
+): Promise<void> {
+  if (to !== 'running' && to !== 'completed') return;
+  const associations = await m.tx
+    .select({
+      variantKey: experimentVariantModels.variantKey,
+      twoTowerVersionId: experimentVariantModels.twoTowerVersionId,
+      rankerVersionId: experimentVariantModels.rankerVersionId,
+    })
+    .from(experimentVariantModels)
+    .where(eq(experimentVariantModels.experimentId, experimentId));
+  if (associations.length === 0) return;
+  const versionIds = [
+    ...new Set(associations.flatMap((row) => [row.twoTowerVersionId, row.rankerVersionId])),
+  ];
+
+  if (to === 'running') {
+    const variants = await m.tx
+      .select({ key: experimentVariants.key })
+      .from(experimentVariants)
+      .where(eq(experimentVariants.experimentId, experimentId));
+    const missing = variants
+      .map((variant) => variant.key)
+      .filter((key) => !associations.some((row) => row.variantKey === key))
+      .sort();
+    if (missing.length > 0) {
+      throw new DomainError(
+        'conflict',
+        `Associe modelos a todas as variantes antes de iniciar: falta ${missing.join(', ')}`,
+      );
+    }
+
+    const versions = await lockVersionsIn(m.tx, versionIds, environment.id);
+    const archived = versions.filter((version) => version.status === 'archived');
+    if (archived.length > 0) {
+      const labels = archived.map((version) => `${version.kind} ${version.version}`).join(', ');
+      throw new DomainError('conflict', `Versões arquivadas não entram em experimento: ${labels}`);
+    }
+    const candidates = versions.filter((version) => version.status === 'candidate');
+    if (candidates.length === 0) return;
+
+    const schemas = await onlineFeatureSchemas(m.tx, environment.id);
+    if (schemas.size === 0) {
+      throw new DomainError(
+        'conflict',
+        `Não há features online em ${environment.key}; nenhuma versão pode sair de candidate`,
+      );
+    }
+    for (const version of candidates) {
+      if (schemas.size !== 1 || !schemas.has(version.featureSchemaVersion)) {
+        throw new DomainError(
+          'conflict',
+          `O schema de features de ${version.kind} ${version.version} (${version.featureSchemaVersion}) não bate com o das features online em ${environment.key} (${[...schemas].sort().join(', ')})`,
+        );
+      }
+    }
+    for (const version of candidates) await changeStatus(m, version, environment, 'in_experiment');
+    return;
+  }
+
+  const versions = await lockVersionsIn(m.tx, versionIds, environment.id);
+  const inExperiment = versions.filter((version) => version.status === 'in_experiment');
+  if (inExperiment.length === 0) return;
+  const stillUsed = await m.tx
+    .select({
+      twoTowerVersionId: experimentVariantModels.twoTowerVersionId,
+      rankerVersionId: experimentVariantModels.rankerVersionId,
+    })
+    .from(experimentVariantModels)
+    .innerJoin(
+      experimentEnvironments,
+      eq(experimentEnvironments.experimentId, experimentVariantModels.experimentId),
+    )
+    .where(
+      and(
+        ne(experimentVariantModels.experimentId, experimentId),
+        eq(experimentEnvironments.environmentId, environment.id),
+        inArray(experimentEnvironments.status, ['running', 'paused']),
+      ),
+    );
+  const used = new Set(stillUsed.flatMap((row) => [row.twoTowerVersionId, row.rankerVersionId]));
+  for (const version of inExperiment) {
+    if (!used.has(version.id)) await changeStatus(m, version, environment, 'candidate');
+  }
 }
