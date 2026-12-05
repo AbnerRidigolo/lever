@@ -166,6 +166,15 @@ Cada tarefa vira um commit em Conventional Commits.
 
 Ajustes da revisão final num commit à parte.
 
+**Interpretações** (pontos que o plano não fixava, adotados na execução):
+
+- `sessionRate` é a probabilidade, por slot, de o usuário ver aquela vitrine na fase `experiment`.
+- O centro da faixa de preço preferida é um ponto log-uniforme dentro da faixa de preços do catálogo.
+- No slot `product_page`, o usuário primeiro vê (`product_view`) um produto sorteado pela afinidade, enviado como `contextProductId`.
+- Usuários sem variante (`getVariant` devolve `null`) não enviam eventos na fase `experiment`.
+- O catálogo lido é o do projeto dono de `LEVER_API_KEY` (hash da chave → ambiente → projeto).
+- As compras do histórico não trazem `productIds` até a `store-003` (Q10); o sinal de compra por produto vem do `add_to_cart` (e do `product_view`).
+
 ## 6. Perguntas para o autor
 
 1. **D1:** aceita o gerador ler `products` do Postgres (`@lever/db` como dependência de runtime), ou prefere que `@lever/db` exporte `generateCatalog` numa worktree que possa mexer no pacote?
