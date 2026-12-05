@@ -1,0 +1,109 @@
+version: 2
+
+# Quality tests of the recommendation gold (spec 003, 7.2). A failing test stops `dbt build`
+# and, with it, the online feature load of `pipeline:run` (plan-features D3).
+models:
+  - name: reco_data_through
+    description: Cut of the recommendation gold, one row per environment (plan-features D1).
+    columns:
+      - name: environment_id
+        data_tests: [unique, not_null]
+      - name: data_through
+        data_tests: [not_null]
+
+  - name: reco_interactions
+    description: Showcase, view, cart and purchase events per user and product (spec 003, 7.2).
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['environment_id', 'user_id', 'product_id', 'event_id'] }
+    columns:
+      - name: environment_id
+        data_tests: [not_null]
+      - name: user_id
+        data_tests: [not_null]
+      - name: event_id
+        data_tests: [not_null]
+      - name: event_ts
+        data_tests: [not_null]
+      - name: position
+        data_tests:
+          - not_null:
+              config:
+                where: "interaction = 'reco_impression'"
+          - min_value:
+              arguments: { min: 1 }
+              config:
+                where: "interaction = 'reco_impression'"
+
+  # Feature models (plan-features T2). Their SQL is the author's (spec 003, 8.1); these tests are
+  # the contract any definition must keep.
+  - name: user_features
+    description: User features per data_through (spec 003, 7.2); online copy in user_features_online.
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['environment_id', 'user_id', 'data_through'] }
+    columns:
+      - name: environment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('reco_data_through'), field: environment_id }
+      - name: user_id
+        data_tests: [not_null]
+      - name: data_through
+        data_tests: [not_null]
+      - name: feature_schema_version
+        data_tests: [not_null]
+      - name: features
+        data_tests: [not_null, finite_map_values]
+
+  - name: product_features
+    description: Product features per data_through (spec 003, 7.2); online copy in product_features_online.
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['environment_id', 'product_id', 'data_through'] }
+    columns:
+      - name: environment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('reco_data_through'), field: environment_id }
+      - name: product_id
+        data_tests: [not_null]
+      - name: data_through
+        data_tests: [not_null]
+      - name: feature_schema_version
+        data_tests: [not_null]
+      - name: features
+        data_tests: [not_null, finite_map_values]
+
+  - name: ranker_training_set
+    description: Shown lists with raw signals and the author's relevance label (spec 003, 7.2; D7).
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['environment_id', 'recommendation_id', 'product_id', 'position'] }
+    columns:
+      - name: recommendation_id
+        data_tests: [not_null]
+      - name: user_id
+        data_tests: [not_null]
+      - name: product_id
+        data_tests: [not_null]
+      - name: position
+        data_tests:
+          - not_null
+          - min_value:
+              arguments: { min: 1 }
+      - name: split
+        data_tests:
+          - accepted_values:
+              arguments: { values: ['train', 'validation'] }
+      - name: clicked
+        data_tests: [not_null]
+      - name: purchased_within_24h
+        data_tests: [not_null]
+      - name: relevance
+        data_tests:
+          - not_null:
+              config:
+                enabled: "{{ var('features_author_ready', false) }}"

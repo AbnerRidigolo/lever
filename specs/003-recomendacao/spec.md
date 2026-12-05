@@ -314,3 +314,4 @@ Todas aprovadas pelo autor em 04/12/2026 com a recomendação original; na Q5, D
 | Q7  | Exportação do ranqueador | LightGBM LambdaRank exportado via `onnxmltools`, com o teste de paridade (AC-2.3) como garantia | AC-2.1, FR-003 |
 | Q8  | Onde promover para `production` | Console, com confirmação e auditoria | Escopo, AC-3.7, FR-009, 8.4 |
 | Q9  | K e exclusão de comprados | K = 200 e exclusão dos comprados nos últimos 30 dias como padrão fixo; configurável em spec futura | AC-2.2, AC-4.3, AC-5.2, 8.3, NFR-001 |
+| Q10 | Como uma compra aponta para produtos | O evento `purchase` ganha `productIds[]` (mudança em `packages/schemas` e na loja, na `store-003`); `stg_reco_events` desaninha a lista. Decidido pelo autor em 05/12/2026 | FR-002, FR-008, plan-features D6 |

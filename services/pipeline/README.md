@@ -21,6 +21,7 @@ pnpm pipeline:run
 | `load-bronze`   | Job Spark: anexa os arquivos novos às tabelas Iceberg da bronze (D2)            |
 | `build-silver`  | Job Spark: recalcula a silver inteira (D6)                                      |
 | `dbt-build`     | `dbt build`: recalcula a gold e roda os testes de qualidade (AC-3.6)            |
+| `features-sync` | Copia as features da gold para as tabelas online do Postgres (spec 003, FR-011) |
 | `analysis`      | **Stub:** só escreve um log e segue, até o `services/analysis` existir (FR-012) |
 
 Cada passo escreve `{ step, status, durationMs }` no log. O pipeline para no primeiro passo que falhar, com o código de saída dele. Se o `build-silver` falhar, o log também diz que a silver está desatualizada, e o dbt não roda. As extrações do `audit_log` e dos pedidos se repetem até um lote vir incompleto, com no máximo `PIPELINE_MAX_BATCHES` lotes por execução.
@@ -53,6 +54,9 @@ Lidas do `.env` da raiz, validadas com Zod (`src/env.ts`). Todas têm padrão, e
 | `PIPELINE_ORDERS_BATCH_SIZE` | `500`                    | Máximo de pedidos por arquivo                                |
 | `PIPELINE_MAX_BATCHES`       | `100`                    | Máximo de lotes por passo e por execução                     |
 | `PIPELINE_S3_TIMEOUT_MS`     | `10000`                  | Tempo máximo de uma requisição ao S3                         |
+| `TRINO_URL`                  | `http://127.0.0.1:8080`  | API HTTP do Trino, lida pelo `features-sync`                 |
+| `TRINO_USER`                 | `lever-pipeline`         | Usuário enviado ao Trino (`X-Trino-User`)                    |
+| `FEATURES_SYNC_BATCH_SIZE`   | `1000`                   | Linhas por upsert nas tabelas online de features             |
 
 ## Layout do bucket `lever-lake`
 
@@ -73,12 +77,13 @@ Os arquivos NDJSON de `bronze/` e `silver-landing/` nunca são apagados nem movi
 - **D6, reconstrução inteira.** A silver e a gold são recalculadas do zero a cada execução. A carga incremental só entra quando a medição da NFR-003 (plano `quality-002`) mostrar que é necessária.
 - **Spark e dbt nunca rodam ao mesmo tempo.** O catálogo Iceberg REST local guarda o estado em SQLite e responde `SQLITE_BUSY` a commits concorrentes. Por isso o dbt usa `threads: 1` e o orquestrador roda um passo de cada vez. Não rode o dbt à mão enquanto o Spark estiver rodando.
 - **Catálogo travado.** Se o catálogo continuar travado depois de um `SQLITE_BUSY`, recupere com `docker compose --profile lakehouse restart iceberg-rest` (as tabelas sobrevivem ao reinício).
+- **Carga das features online (spec 003, D4 e D5).** O `features-sync` consulta o Trino pela API HTTP (`src/trino.ts`, sem dependência nova; o catálogo `postgres` do Trino é somente leitura) e lê de `lake.gold.user_features` e `lake.gold.product_features` só as linhas do último `data_through` de cada ambiente. O upsert é feito em lotes, uma transação por tabela e ambiente, e só substitui uma linha online por outra de `data_through` mais novo (ou igual, com conteúdo diferente). Rodar duas vezes não muda nada, e um `data_through` mais antigo nunca sobrescreve um mais novo. Usuários e produtos que somem da gold não são apagados. Linhas com versão `unset` (features do autor ainda não escritas) não são publicadas, e o passo fica `skipped` com um aviso. Se o `dbt-build` falhar, o pipeline para antes da carga.
 - **Análise.** O passo `analysis` ainda é um stub que só escreve um log. Quem criar o `services/analysis` precisa ligar o comando dele ao passo (`src/main.ts`).
 
 ## Testes
 
 ```bash
-pnpm --filter @lever/pipeline test    # Vitest, com Postgres e SeaweedFS reais (Testcontainers)
+pnpm --filter @lever/pipeline test    # Vitest, com Postgres e SeaweedFS reais (Testcontainers) e um Trino falso
 bash infra/lakehouse/pipeline-e2e.sh  # roda o pipeline duas vezes e compara a silver e a gold
 ```
 

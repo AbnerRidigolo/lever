@@ -25,6 +25,11 @@ export const pipelineEnvSchema = z.object({
   PIPELINE_ORDERS_BATCH_SIZE: positiveInt(500),
   /** Upper bound on batches per step and run, so a backlog that never drains cannot loop forever. */
   PIPELINE_MAX_BATCHES: positiveInt(100),
+  /** Trino HTTP API, read by the features-sync step (spec 003, plan-features D4). */
+  TRINO_URL: z.url().default('http://127.0.0.1:8080'),
+  TRINO_USER: z.string().min(1).default('lever-pipeline'),
+  /** Rows per upsert batch of the online feature tables (plan-features D5). */
+  FEATURES_SYNC_BATCH_SIZE: positiveInt(1000),
 });
 export type PipelineEnv = z.infer<typeof pipelineEnvSchema>;
 

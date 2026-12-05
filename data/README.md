@@ -46,12 +46,37 @@ Regras: a unidade é o usuário. A janela vai da primeira exposição até `leas
 
 Para rodar só a gold: `docker compose --profile lakehouse run --rm dbt build`. O teste de ouro (valores calculados à mão, reprocessamento idêntico e semente quebrada que precisa falhar) roda com `bash data/dbt/scripts/test-gold.sh` e usa o schema separado `lake.gold_golden`.
 
+### Gold de recomendação (`data/dbt/models/gold/reco`, spec 003)
+
+Seção 7.2 da [spec 003](../specs/003-recomendacao/spec.md), plano [`plan-features.md`](../specs/003-recomendacao/plan-features.md). Lê os eventos `reco_impression`, `reco_click`, `product_view`, `add_to_cart` e `purchase` da `silver.events` (campos de vitrine vindos de `properties`) e o catálogo `products` pelo catálogo `postgres` do Trino. Também são tabelas recriadas a cada execução.
+
+| Tabela                | Conteúdo                                                                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `reco_data_through`   | Corte por ambiente (D1): o menor, entre os ambientes, dos últimos dias com evento (meia-noite UTC)                                     |
+| `reco_interactions`   | Todos os eventos acima por usuário e produto, com posição, `recommendationId` e timestamp; partição por dia                            |
+| `user_features`       | Features de usuário por `data_through`: `features MAP(VARCHAR, DOUBLE)` e `feature_schema_version` (D2)                                |
+| `product_features`    | Features de produto por `data_through`, uma linha por produto do catálogo do projeto do ambiente                                       |
+| `ranker_training_set` | Listas exibidas (por `recommendationId`) com posição, `slot`, `modelVersion`, `split`, `clicked`, `purchased_within_24h` e `relevance` |
+
+Regras:
+
+- **Sem vazamento temporal (AC-1.5).** Features e conjunto de treino só usam eventos com `event_ts < data_through`. No `ranker_training_set`, impressões antes de `data_through - 7 dias` são `train` e as demais `validation`; os sinais de cada linha só contam eventos antes do fim do próprio split.
+- **Compras (D6).** Vêm do evento `purchase` da silver, que tem ambiente; `silver.orders` fica de fora nesta fase. Hoje o evento `purchase` da loja não leva `productId`, então `purchased_within_24h` só fica verdadeiro quando ele levar.
+- **Histórico.** As tabelas são recriadas a cada execução (D6 da 002), então a gold guarda só o `data_through` atual; a tabela online guarda o último publicado.
+
+**Fronteira do autor (seção 8.1).** O SQL de definição das features fica no bloco `-- AUTHOR: feature definitions` de `user_features.sql` e `product_features.sql`, e o rótulo `relevance` no macro `reco_relevance` (`macros/reco_relevance.sql`). Enquanto a var `features_author_ready` for `false`, os modelos devolvem um mapa vazio com versão `unset` (que a carga online não publica) e o rótulo é nulo. Com a var `true`, o bloco do autor precisa existir (sem ele a compilação falha), e os testes exigem mapa não vazio e `relevance` não nulo.
+
+A carga online (passo `features-sync` de `services/pipeline`) copia, sem recalcular, as linhas do último `data_through` de cada ambiente para `user_features_online` e `product_features_online` no Postgres (AC-1.2, AC-1.4).
+
 ## Testes
 
 ```bash
 docker compose --profile lakehouse run --rm spark run-spark-tests   # pytest dos jobs e do contrato Zod/Spark
-bash data/dbt/scripts/test-gold.sh                                  # teste de ouro da gold
+bash data/dbt/scripts/test-gold.sh                                  # teste de ouro da gold (002 e 003)
+bash data/dbt/scripts/test-reco-gold.sh                             # gold de recomendação: reprocessamento e paridade
 ```
+
+Os testes dourados da 003 (`tests/golden/golden_003_*`) rodam no mesmo `dbt build` dourado do `test-gold.sh`, e portanto no CI. O `test-reco-gold.sh` acrescenta o reprocessamento idêntico das tabelas de recomendação e, com `RECO_AUTHOR_READY=1`, a paridade online × offline numa amostra de 50 usuários e 50 produtos (AC-1.3); ele precisa do `@lever/db` e do `@lever/pipeline` compilados. Sem as features do autor, todas as linhas têm versão `unset` e a paridade é pulada.
 
 ## Limites locais e contornos
 

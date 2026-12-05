@@ -9,6 +9,7 @@ export const PIPELINE_STEPS = [
   'load-bronze',
   'build-silver',
   'dbt-build',
+  'features-sync',
   'analysis',
 ] as const;
 export type PipelineStepName = (typeof PIPELINE_STEPS)[number];
@@ -57,7 +58,8 @@ export interface RunPipelineOptions {
  * Runs the steps one after another, never two at once (the local Iceberg catalog is SQLite and
  * rejects concurrent commits), logs the duration of each one, and stops at the first failure with
  * that step's exit code. A `build-silver` failure leaves the silver stale, so the gold is not
- * rebuilt from it: the run stops before dbt and says so.
+ * rebuilt from it: the run stops before dbt and says so. A `dbt-build` failure stops the run
+ * before `features-sync`, so features of a broken gold are never published (spec 003, FR-011).
  */
 export async function runPipeline(options: RunPipelineOptions): Promise<PipelineRunResult> {
   const { steps, logger } = options;
@@ -84,7 +86,7 @@ export async function runPipeline(options: RunPipelineOptions): Promise<Pipeline
       );
       if (step === 'build-silver') {
         logger.error(
-          { step, skipped: ['dbt-build', 'analysis'] },
+          { step, skipped: ['dbt-build', 'features-sync', 'analysis'] },
           'silver stale: build_silver failed, the gold was not rebuilt',
         );
       }

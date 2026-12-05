@@ -69,13 +69,22 @@ describe('runPipeline', () => {
       'load-bronze',
       'build-silver',
       'dbt-build',
+      'features-sync',
       'analysis',
     ]);
     expect(result.exitCode).toBe(0);
     expect(result.failedStep).toBeNull();
-    expect(result.steps.map((s) => s.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'skipped']);
+    expect(result.steps.map((s) => s.status)).toEqual([
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+      'skipped',
+    ]);
     const stepLines = lines.filter((l) => l.step !== undefined);
-    expect(stepLines).toHaveLength(6);
+    expect(stepLines).toHaveLength(7);
     for (const line of stepLines) expect(line.durationMs).toBe(10);
     expect(lines.at(-1)?.msg).toBe('pipeline finished');
   });
@@ -128,9 +137,27 @@ describe('runPipeline', () => {
     const result = await runPipeline({ steps, logger });
 
     expect(calls).not.toContain('dbt-build');
+    expect(calls).not.toContain('features-sync');
     expect(calls).not.toContain('analysis');
     expect(result.exitCode).toBe(3);
     expect(lines.some((l) => l.level >= 50 && l.msg.startsWith('silver stale'))).toBe(true);
+  });
+});
+
+describe('features-sync in pipeline:run', () => {
+  it('003/FR-011: pipeline:run runs features-sync after dbt-build and skips it when dbt fails', async () => {
+    const ok = recordingSteps();
+    await runPipeline({ steps: ok.steps, logger: capture().logger });
+    const order = ok.calls;
+    expect(order.indexOf('features-sync')).toBe(order.indexOf('dbt-build') + 1);
+    expect(order.indexOf('analysis')).toBe(order.indexOf('features-sync') + 1);
+
+    const broken = recordingSteps({
+      'dbt-build': () => Promise.reject(new StepFailedError('dbt failed', 2)),
+    });
+    const result = await runPipeline({ steps: broken.steps, logger: capture().logger });
+    expect(broken.calls).not.toContain('features-sync');
+    expect(result).toMatchObject({ exitCode: 2, failedStep: 'dbt-build' });
   });
 });
 
