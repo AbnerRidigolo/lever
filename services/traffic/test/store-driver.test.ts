@@ -1,4 +1,4 @@
-import { createDb, runMigrations, storeOrders } from '@lever/db';
+import { createDb, runMigrations, seed, storeOrders } from '@lever/db';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -49,6 +49,8 @@ describe.skipIf(!STORE_BUILT)(
       container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
       database = createDb(container.getConnectionUri(), { maxConnections: 2 });
       await runMigrations(database.db);
+      // The store reads its catalog from `products` since spec 003 (store-003 D8).
+      await seed(database.db);
       const [first, second] = await Promise.all([
         startStore(),
         startStore(JSON.stringify({ experiments: { 'checkout-layout': 'multi-step' } })),
