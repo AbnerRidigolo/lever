@@ -74,6 +74,28 @@ docker run --rm -i -e LEVER_API_KEY -e RESULTS_DIR=/tmp grafana/k6:2.2.0 \
 
 No Docker Desktop (Windows e macOS), cada requisição passa pelo encaminhamento de portas da VM, o que acrescenta latência que não é do serviço. Por isso a medição oficial usa o binário local. Em algumas máquinas, o Docker Desktop também encerra o backend poucos minutos depois de iniciar, e cada cenário dura cerca de 1 min e 15 s.
 
+## `recommendation.js` (spec 003)
+
+Mede a NFR-001 e a NFR-006 da spec [003](../../specs/003-recomendacao/spec.md) contra o `services/recommendation` ([plano](../../specs/003-recomendacao/plan-recommendation.md), T7). A medição oficial, registrada no README da raiz, fica com a etapa `quality-003`.
+
+| `SCENARIO`      | Para que serve                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `load` (padrão) | NFR-001: 60 s medidos a 200 req/s, limites `p(99)<50` e `p(50)<15` em `http_req_duration`, falhas abaixo de 0,1%          |
+| `reload`        | NFR-006: 120 s medidos a 200 req/s com `reco_server_errors` (respostas 5xx) igual a zero e `http_req_failed` igual a zero |
+
+Os dois têm 15 s de aquecimento a 50 req/s fora dos limites. Variáveis: `RECOMMENDATION_URL` (padrão `http://localhost:4300`), `USER_PREFIX` e `USER_COUNT` (usuários sintéticos `user-1` a `user-1000`), `MODEL_VERSION` (opcional, a versão da variante) e as mesmas `RATE`, `DURATION`, `WARMUP` e `RESULTS_DIR` do `evaluate.js`.
+
+O resumo mostra a taxa de respostas de fallback (`reco_fallback_rate`). A NFR-001 só vale com ela baixa: usuários sem features online recebem a popularidade sem passar pelos modelos. Rode depois da carga das features online (`pnpm pipeline:run`) e com um par `production` publicado no registro.
+
+```bash
+pnpm build
+RECOMMENDATION_PORT=4300 LOG_LEVEL=warn pnpm --filter @lever/recommendation start
+export LEVER_API_KEY='<key de development>'
+k6 run -e SCENARIO=load infra/k6/recommendation.js
+```
+
+Para a NFR-006, rode `-e SCENARIO=reload` e, durante a fase medida, mude o status de uma versão no registro (por exemplo, promova a versão `in_experiment` no console). O serviço percebe a mudança em até `RECO_REGISTRY_POLL_MS` (5 s) e troca o catálogo sem reiniciar.
+
 ## Na CI
 
 O k6 não roda na CI (plano, D4): a NFR é medida localmente, e os runners compartilhados dariam resultados instáveis.
