@@ -13,7 +13,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import pino from 'pino';
+
 import { CatalogError, loadCatalog } from '../src/catalog.js';
+import { loadTrafficEnv } from '../src/env.js';
+import { createTrafficMetrics } from '../src/metrics.js';
+import { runTraffic } from '../src/run.js';
+import { FakeLeverClient } from './fake-client.js';
+import { recoScenario } from './reco-fixtures.js';
 import { POSTGRES_IMAGE } from './postgres-image.js';
 
 let container: StartedPostgreSqlContainer;
@@ -72,6 +79,27 @@ describe('loadCatalog', () => {
   it('fails with CatalogError for an unknown or revoked api key', async () => {
     await expect(loadCatalog(databaseUrl, generateApiKey('development').key)).rejects.toThrow(
       CatalogError,
+    );
+  });
+
+  it('003/AC-7.2: the history phase runs on the seeded catalog read through DATABASE_URL', async () => {
+    const client = new FakeLeverClient(() => 'v1');
+    const report = await runTraffic(
+      recoScenario({ users: 20 }),
+      'sdk',
+      {
+        env: loadTrafficEnv({ LEVER_API_KEY: key.key, DATABASE_URL: databaseUrl }),
+        logger: pino({ level: 'silent' }),
+        metrics: createTrafficMetrics(),
+        createClient: () => Object.assign(client, { ready: () => Promise.resolve('ready') }),
+      },
+      'history',
+    );
+    expect(report.reco?.phase).toBe('history');
+    expect(report.events.tracked.product_view).toBe(20 * 3);
+    const viewed = client.calls.filter((call) => call.name === 'product_view');
+    expect(viewed.some((call) => Number(String(call.properties?.productId).slice(4)) > 24)).toBe(
+      true,
     );
   });
 

@@ -5,7 +5,8 @@ import { createTrafficMetrics, startMetricsServer } from './metrics.js';
 import { parseCliArgs, runTraffic, writeReport } from './run.js';
 import { loadScenario } from './scenario.js';
 
-// `pnpm traffic:run --scenario <file> [--mode sdk|store] [--report <file>]` (plan-traffic, T6).
+// `pnpm traffic:run --scenario <file> [--mode sdk|store] [--report <file>]
+//   [--phase history|experiment]` (plan-traffic 002 T6, 003 T5).
 // Logs go to stderr so stdout carries only the report JSON.
 const env = loadTrafficEnv();
 const logger = pino({ name: 'lever-traffic', level: env.LOG_LEVEL }, pino.destination(2));
@@ -24,7 +25,7 @@ try {
     },
     'traffic run started',
   );
-  const report = await runTraffic(scenario, args.mode, { env, logger, metrics });
+  const report = await runTraffic(scenario, args.mode, { env, logger, metrics }, args.phase);
   process.stdout.write(await writeReport(report, args.report));
   logger.info({ users: report.users }, 'traffic run finished');
 } catch (error) {

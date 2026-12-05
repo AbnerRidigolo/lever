@@ -1,7 +1,7 @@
 import type { EventProperties, UserContext } from '@lever/schemas';
 
 import { bernoulli, lognormal, standardNormal, uniformInt, type Rng } from './random.js';
-import { applyLift, type CheckoutScenario } from './scenario.js';
+import { applyLift, type CheckoutScenario, type TrafficScenario } from './scenario.js';
 
 /** Product ids of the store catalog (`apps/store/src/catalog/products.json`, 24 products). */
 export const STORE_PRODUCT_COUNT = 24;
@@ -29,7 +29,10 @@ export interface SimulatedUser {
 }
 
 /** Synthetic id `syn_<seed>_<n>`, and only the scenario's attributes: no personal data. */
-export function createSyntheticUser(scenario: CheckoutScenario, index: number): UserContext {
+export function createSyntheticUser(
+  scenario: Pick<TrafficScenario, 'seed' | 'attributes'>,
+  index: number,
+): UserContext {
   return {
     id: `syn_${String(scenario.seed)}_${String(index)}`,
     attributes: { ...scenario.attributes },

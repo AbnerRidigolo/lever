@@ -10,6 +10,8 @@ export const EVENT_OUTCOMES = ['enqueued', 'sent', 'retried', 'dropped', 'reject
 export interface TrafficMetrics {
   registry: Registry;
   users: Counter<'variant'>;
+  /** reco-model: service responses by `fallback` (none, cold_start, error). */
+  recoResponses: Counter<'fallback'>;
   /** Reads the SDK counters at scrape time; set once the client exists. */
   watchSdk(read: () => LeverEventMetrics | null): void;
 }
@@ -24,6 +26,12 @@ export function createTrafficMetrics(): TrafficMetrics {
     name: 'lever_traffic_users_total',
     help: 'Synthetic users by the variant they got (none when unassigned)',
     labelNames: ['variant'] as const,
+    registers: [registry],
+  });
+  const recoResponses = new Counter({
+    name: 'lever_traffic_reco_responses_total',
+    help: 'Recommendation service responses by fallback (none, cold_start, error)',
+    labelNames: ['fallback'] as const,
     registers: [registry],
   });
   new Counter({
@@ -45,6 +53,7 @@ export function createTrafficMetrics(): TrafficMetrics {
   return {
     registry,
     users,
+    recoResponses,
     watchSdk(next) {
       read = next;
     },

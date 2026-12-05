@@ -50,7 +50,7 @@ export function fakeResponse(
   catalog: Catalog,
   request: RecommendationRequest,
   fallback: RecommendationResponse['fallback'] = null,
-  recommendationId = randomUUID(),
+  recommendationId: string = randomUUID(),
 ): RecommendationResponse {
   let hash = 0;
   for (const char of `${request.userId}:${request.slot}`)
