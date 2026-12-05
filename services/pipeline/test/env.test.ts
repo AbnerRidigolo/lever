@@ -20,7 +20,23 @@ describe('loadPipelineEnv', () => {
       PIPELINE_AUDIT_LAG_MS: 60_000,
       PIPELINE_ORDERS_BATCH_SIZE: 500,
       PIPELINE_MAX_BATCHES: 100,
+      TRINO_URL: 'http://127.0.0.1:8080',
+      TRINO_USER: 'lever-pipeline',
+      FEATURES_SYNC_BATCH_SIZE: 1000,
     });
+  });
+
+  it('env defaults for TRINO_URL and the sync batch size, and their validation', () => {
+    const env = loadPipelineEnv({
+      DATABASE_URL,
+      TRINO_URL: 'http://trino:8080',
+      FEATURES_SYNC_BATCH_SIZE: '50',
+    });
+    expect(env.TRINO_URL).toBe('http://trino:8080');
+    expect(env.FEATURES_SYNC_BATCH_SIZE).toBe(50);
+    expect(() => loadPipelineEnv({ DATABASE_URL, FEATURES_SYNC_BATCH_SIZE: '0' })).toThrow(
+      EnvValidationError,
+    );
   });
 
   it('002/D9: validates the audit extraction lag, which may be zero', () => {
