@@ -48,3 +48,20 @@ export function lognormal(z: number, mean: number, sigma: number): number {
 export function uniformInt(rng: Rng, min: number, max: number): number {
   return min + Math.floor(rng() * (max - min + 1));
 }
+
+/** Gamma(shape, 1) draw (Marsaglia-Tsang; boosted for shape < 1), for Dirichlet sampling. */
+export function gamma(rng: Rng, shape: number): number {
+  if (shape < 1) {
+    const u = 1 - rng(); // (0, 1]
+    return gamma(rng, shape + 1) * Math.pow(u, 1 / shape);
+  }
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    const x = standardNormal(rng);
+    const v = Math.pow(1 + c * x, 3);
+    if (v <= 0) continue;
+    const u = 1 - rng();
+    if (Math.log(u) < 0.5 * x * x + d - d * v + d * Math.log(v)) return d * v;
+  }
+}
