@@ -6,7 +6,7 @@
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Spec        | `specs/003-recomendacao/spec.md` (aprovada em 04/12/2026, Q1 a Q9 como recomendado, D = 64)                                   |
 | Etapa       | `features` (seção 12, ordem 1): gold de interações, features e conjunto de treino; carga online; teste de paridade            |
-| Status      | Rascunho, aguardando aprovação do autor (D1 a D9)                                                                             |
+| Status      | Aprovado (D1 a D9 como recomendado) e implementado                                                                            |
 | Escopo      | `data/dbt` (modelos, seeds e testes da gold de recomendação), `services/pipeline` (passo de carga online), `data/README.md`   |
 | Depende de  | `base-003` mesclada (tabelas `user_features_online` e `product_features_online`, `onlineFeaturesSchema`, seed do catálogo)    |
 | Desbloqueia | `ml` (lê `user_features`, `product_features` e `ranker_training_set`), `recommendation` (lê as tabelas online), `quality-003` |
@@ -170,15 +170,15 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 5. Execução
 
-| Tarefa | Commit | Resultado |
-| ------ | ------ | --------- |
-| T1     |        |           |
-| T2     |        |           |
-| T3     |        |           |
-| T4     |        |           |
-| T5     |        |           |
-| T6     |        |           |
-| T7     |        |           |
+| Tarefa | Commit  | Resultado                                                                  |
+| ------ | ------- | -------------------------------------------------------------------------- |
+| T1     | 473221f | Modelos e testes dourados passam                                           |
+| T2     | 5d8f071 | Esqueleto; features do autor vazias (`unset`)                              |
+| T3     | 4aab845 | Listas, sinais e split; `relevance` nulo até o autor                       |
+| T4     | fae694e | Cliente HTTP com Zod; Trino falso nos testes                               |
+| T5     | cebb40b | `features-sync` com upsert guardado; passo `skipped` sem features do autor |
+| T6     | d4b0957 | Paridade em integração; no script, só com `RECO_AUTHOR_READY=1`            |
+| T7     | (este)  | READMEs e `.env.example`; porta do Trino já publicada no compose           |
 
 ## 6. Perguntas para o autor
 

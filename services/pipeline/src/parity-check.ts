@@ -21,7 +21,10 @@ import {
 
 const env = parseEnv(
   pipelineEnvSchema.extend({
-    PARITY_GOLD_SCHEMA: z.string().regex(/^[a-z_]+\.[a-z_]+$/).default('lake.gold'),
+    PARITY_GOLD_SCHEMA: z
+      .string()
+      .regex(/^[a-z_]+\.[a-z_]+$/)
+      .default('lake.gold'),
     PARITY_SAMPLE: z.coerce.number().int().positive().default(50),
   }),
   process.env,

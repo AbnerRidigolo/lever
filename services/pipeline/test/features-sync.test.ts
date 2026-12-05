@@ -136,7 +136,9 @@ describe('syncOnlineFeatures', () => {
   });
 
   it('a non-finite feature value fails the step', async () => {
-    const bad: GoldValues[] = [[DEV_ENV, 'u-001', DATA_THROUGH, 'fixture-v1', { fixture_a: 'NaN' }]];
+    const bad: GoldValues[] = [
+      [DEV_ENV, 'u-001', DATA_THROUGH, 'fixture-v1', { fixture_a: 'NaN' }],
+    ];
     await expect(sync(bad, [])).rejects.toBeInstanceOf(StepFailedError);
     await expect(sync(bad, [])).rejects.toThrow('invalid user_features row 0 (features.fixture_a)');
     expect(await onlineUsers()).toEqual([]);
