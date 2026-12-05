@@ -2,14 +2,20 @@ import {
   analysisRuns,
   createDb,
   environments,
+  experimentEnvironments,
   experimentResults,
   experiments,
+  experimentVariantModels,
   metrics,
+  modelDeployments,
+  modelVersions,
+  productFeaturesOnline,
   projectMembers,
   projects,
   runMigrations,
   seed,
   srmChecks,
+  userFeaturesOnline,
   users,
   type Database,
 } from '@lever/db';
@@ -162,9 +168,115 @@ async function seedResults(
   });
 }
 
+const FEATURE_SCHEMA = 'fs-e2e-1';
+
+/**
+ * Synthetic model registry for `reco-model` (003/AC-3.5, AC-3.7): two-tower and ranker `v1` and
+ * `v2`, with made-up hashes, URIs and offline metrics. `v1` is in production in both environments;
+ * `reco-model` runs in production with v1 (control) against v2, so `v2` is `in_experiment` there.
+ * One user and one product row of online features carry the same feature schema version.
+ */
+async function seedModels(db: Database, projectId: string): Promise<void> {
+  const envs = await db.select().from(environments).where(eq(environments.projectId, projectId));
+  const [experiment] = await db
+    .select()
+    .from(experiments)
+    .where(and(eq(experiments.projectId, projectId), eq(experiments.key, 'reco-model')));
+  if (experiment === undefined) throw new Error('seed experiment reco-model missing');
+
+  const ids: Record<string, string> = {};
+  for (const kind of ['two_tower', 'ranker'] as const) {
+    for (const [index, version] of (['v1', 'v2'] as const).entries()) {
+      const [row] = await db
+        .insert(modelVersions)
+        .values({
+          projectId,
+          kind,
+          version,
+          artifactUri: `s3://lever-models-e2e/${kind}/${version}/model.bin`,
+          artifactSha256: (index === 0 ? '1' : '2').repeat(64),
+          featureSchemaVersion: FEATURE_SCHEMA,
+          offlineMetrics:
+            kind === 'two_tower'
+              ? { 'recall@200': index === 0 ? 0.41 : 0.47 }
+              : { 'ndcg@8': index === 0 ? 0.32 : 0.36 },
+          dataThrough: new Date('2026-11-30T00:00:00Z'),
+          trainedAt: new Date('2026-12-01T03:00:00Z'),
+        })
+        .returning();
+      if (row === undefined) throw new Error('model version was not inserted');
+      ids[`${kind}:${version}`] = row.id;
+    }
+  }
+  const id = (key: string): string => {
+    const found = ids[key];
+    if (found === undefined) throw new Error(`model ${key} missing`);
+    return found;
+  };
+
+  for (const env of envs) {
+    for (const kind of ['two_tower', 'ranker'] as const) {
+      await db.insert(modelDeployments).values({
+        modelVersionId: id(`${kind}:v1`),
+        kind,
+        environmentId: env.id,
+        status: 'production',
+      });
+      if (env.key === 'production') {
+        await db.insert(modelDeployments).values({
+          modelVersionId: id(`${kind}:v2`),
+          kind,
+          environmentId: env.id,
+          status: 'in_experiment',
+        });
+      }
+    }
+    const dataThrough = new Date('2026-11-30T00:00:00Z');
+    await db.insert(userFeaturesOnline).values({
+      environmentId: env.id,
+      userId: 'user-e2e-0001',
+      features: { orders_30d: 2 },
+      featureSchemaVersion: FEATURE_SCHEMA,
+      dataThrough,
+    });
+    await db.insert(productFeaturesOnline).values({
+      environmentId: env.id,
+      productId: 'prd-0001',
+      features: { price: 129.9 },
+      featureSchemaVersion: FEATURE_SCHEMA,
+      dataThrough,
+    });
+  }
+
+  await db.insert(experimentVariantModels).values(
+    (['v1', 'v2'] as const).map((variant) => ({
+      experimentId: experiment.id,
+      variantKey: variant,
+      twoTowerVersionId: id(`two_tower:${variant}`),
+      rankerVersionId: id(`ranker:${variant}`),
+    })),
+  );
+  const production = envs.find((env) => env.key === 'production');
+  if (production === undefined) throw new Error('production environment missing');
+  await db
+    .update(experimentEnvironments)
+    .set({ status: 'running' })
+    .where(
+      and(
+        eq(experimentEnvironments.experimentId, experiment.id),
+        eq(experimentEnvironments.environmentId, production.id),
+      ),
+    );
+  await db
+    .update(experiments)
+    .set({ status: 'running', startedAt: new Date('2026-12-02T12:00:00Z') })
+    .where(eq(experiments.id, experiment.id));
+}
+
 // Recreates the E2E database: migrations, seed, plus an editor and a viewer in the demo project
 // and synthetic analysis results for `checkout-layout`
-// (production with an SRM alert, development without).
+// (production with an SRM alert, development without), plus the synthetic model registry of
+// `reco-model`.
 const admin = postgres(ADMIN_DATABASE_URL, { max: 1, onnotice: () => undefined });
 await admin.unsafe('DROP DATABASE IF EXISTS lever_e2e WITH (FORCE)');
 await admin.unsafe('CREATE DATABASE lever_e2e');
@@ -188,4 +300,5 @@ for (const { email, role } of members) {
 }
 await seedResults(db, project.id, 'production', true);
 await seedResults(db, project.id, 'development', false);
+await seedModels(db, project.id);
 await close();
