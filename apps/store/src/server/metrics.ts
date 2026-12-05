@@ -1,6 +1,7 @@
-import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
+import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from 'prom-client';
 
 import type { EvaluationObserver, EventDeliveryMetrics, LeverAdapter } from '@/lever/adapter';
+import type { ShowcaseMetrics } from '@/reco/showcase';
 
 // SDK metrics exposed by the store (spec 001 section 10, store plan D8). "Evaluations per
 // second" is `rate(lever_sdk_evaluations_total[1m])` in Prometheus. The event delivery metrics
@@ -18,7 +19,8 @@ export type OrderOutcome = 'persisted' | 'failed';
 
 const NO_CONFIG: ConfigSource = { configAgeSeconds: () => null, configVersion: () => null };
 
-export interface StoreMetrics {
+/** The showcase counters (store-003 D9) are part of the store metrics. */
+export interface StoreMetrics extends ShowcaseMetrics {
   registry: Registry;
   observer: EvaluationObserver;
   /** Where the configuration age and version come from: the adapter in use. */
@@ -113,6 +115,27 @@ export function createStoreMetrics(
   });
   for (const outcome of ['persisted', 'failed'] as const) orders.inc({ outcome }, 0);
 
+  // Recommendations showcase (spec 003 section 11, store-003 D9).
+  const recoRequests = new Counter({
+    name: 'store_recommendation_requests_total',
+    help: 'Calls to the recommendation service, by slot and outcome (ok, timeout, error, invalid_response, not_found)',
+    labelNames: ['slot', 'outcome'] as const,
+    registers: [registry],
+  });
+  const recoDuration = new Histogram({
+    name: 'store_recommendation_duration_seconds',
+    help: 'Duration of the calls to the recommendation service, by slot',
+    labelNames: ['slot'] as const,
+    buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1],
+    registers: [registry],
+  });
+  const showcaseOmitted = new Counter({
+    name: 'store_showcase_omitted_total',
+    help: 'Showcases left out of a page, by slot and reason',
+    labelNames: ['slot', 'reason'] as const,
+    registers: [registry],
+  });
+
   return {
     registry,
     observer: {
@@ -131,6 +154,13 @@ export function createStoreMetrics(
     },
     orderOutcome(outcome) {
       orders.inc({ outcome });
+    },
+    recommendationRequest(slot, outcome, seconds) {
+      recoRequests.inc({ slot, outcome });
+      recoDuration.observe({ slot }, seconds);
+    },
+    showcaseOmitted(slot, reason) {
+      showcaseOmitted.inc({ slot, reason });
     },
   };
 }

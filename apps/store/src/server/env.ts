@@ -33,6 +33,10 @@ export const storeEnvSchema = z
     // Postgres with the catalog (003, FR-001) and the completed orders (store-002 D6). Every
     // page that shows products needs it, also in stub mode (store-003 D8).
     DATABASE_URL: optional(z.string().min(1)),
+    // Recommendation service (spec 003). Without it the showcase is omitted (store-003 D4).
+    LEVER_RECOMMENDATION_URL: optional(z.url()),
+    // How long the showcase waits for the service before falling back (NFR-002, AC-6.6).
+    RECOMMENDATION_TIMEOUT_MS: z.coerce.number().int().min(1).max(10_000).default(150),
     // Project whose `products` are the catalog: the seed's demo project by default.
     STORE_PROJECT_SLUG: z.string().min(1).default('demo-store'),
     // Values forced for everyone by the stub adapter, e.g. {"flags":{"new-banner":true}}.

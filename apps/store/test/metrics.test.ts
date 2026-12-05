@@ -15,6 +15,20 @@ function fresh() {
   return createStoreMetrics(new Registry(), { defaultMetrics: false });
 }
 
+describe('003 section 11: showcase metrics of the store (store-003 D9)', () => {
+  it('003/AC-6.6: counts recommendation calls, their duration and omitted showcases', async () => {
+    const metrics = fresh();
+    metrics.recommendationRequest('home', 'ok', 0.012);
+    metrics.recommendationRequest('home', 'timeout', 0.15);
+    metrics.showcaseOmitted('product_page', 'error');
+    const text = await metrics.registry.metrics();
+    expect(text).toContain('store_recommendation_requests_total{slot="home",outcome="ok"} 1');
+    expect(text).toContain('store_recommendation_requests_total{slot="home",outcome="timeout"} 1');
+    expect(text).toContain('store_recommendation_duration_seconds_count{slot="home"} 2');
+    expect(text).toContain('store_showcase_omitted_total{slot="product_page",reason="error"} 1');
+  });
+});
+
 describe('section 10: SDK metrics exposed by the store', () => {
   it('section 10: counts evaluations by kind and key', async () => {
     const metrics = fresh();
