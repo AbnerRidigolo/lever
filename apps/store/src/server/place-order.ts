@@ -1,4 +1,4 @@
-import type { EventProperties } from '@lever/schemas';
+import { purchasePropertiesSchema, type EventProperties } from '@lever/schemas';
 import type { Database } from '@lever/db';
 import type { Logger } from 'pino';
 
@@ -90,12 +90,7 @@ export async function placeOrder(
   }
 
   deps.orderOutcome?.('persisted');
-  deps.track('purchase', {
-    orderId: order.number,
-    revenueCents: order.totalCents,
-    itemCount: order.itemCount,
-    layout: order.layout,
-  });
+  deps.track('purchase', purchaseProperties(order, input.cart));
   deps.cookies.set(COOKIES.lastOrder, JSON.stringify(order), cookieOptions('lastOrder'));
   deps.cookies.delete(COOKIES.cart);
   deps.cookies.delete(COOKIES.checkout);
@@ -109,4 +104,20 @@ export async function placeOrder(
     'order completed',
   );
   return { status: 'placed', order };
+}
+
+/**
+ * Properties of `purchase`: the order totals plus the distinct products of the order, in cart
+ * order (003/Q10, store-003 D6), so the recommendation gold can tell what was bought.
+ */
+export function purchaseProperties(order: LastOrder, cart: CartView): EventProperties {
+  const productIds = [...new Set(cart.lines.map((line) => line.product.id))];
+  const { productIds: ids, ...totals } = purchasePropertiesSchema.parse({
+    orderId: order.number,
+    revenueCents: order.totalCents,
+    itemCount: order.itemCount,
+    layout: order.layout,
+    ...(productIds.length === 0 ? {} : { productIds }),
+  });
+  return ids === undefined ? totals : { ...totals, productIds: ids };
 }
