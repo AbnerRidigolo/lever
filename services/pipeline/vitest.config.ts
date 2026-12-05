@@ -11,8 +11,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      // Entry point, not covered.
-      exclude: ['src/main.ts'],
+      // Entry points, not covered (parity-check runs against the local stack).
+      exclude: ['src/main.ts', 'src/parity-check.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

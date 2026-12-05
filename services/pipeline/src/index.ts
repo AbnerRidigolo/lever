@@ -19,6 +19,8 @@ export {
 export type { FeatureKind, GoldFeatureRow, SyncFeaturesOptions } from './features-sync.js';
 export { TRINO_FAILED_EXIT_CODE, queryTrino, trinoLiteral } from './trino.js';
 export type { TrinoConfig, TrinoParam, TrinoRow } from './trino.js';
+export { compareFeatureSamples } from './features-parity.js';
+export type { FeatureMismatch, FeatureSample, ParityResult } from './features-parity.js';
 export { createLakeClient } from './s3.js';
 export { ORDERS_PREFIX, handleOrdersBatch } from './orders-etl.js';
 export type { HandleOrdersBatchOptions, HandleOrdersBatchResult } from './orders-etl.js';
