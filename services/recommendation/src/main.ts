@@ -12,9 +12,10 @@ import { createDbPurchases } from './purchases.js';
 import { rankCandidates } from './ranking.js';
 import { createRecommender } from './recommend.js';
 import { createS3ArtifactStore, createS3Client, ensureBucket } from './registry/artifact-store.js';
-import { buildCatalog, CatalogHolder, reportLoadFailures } from './registry/model-catalog.js';
+import { CatalogHolder } from './registry/model-catalog.js';
 import { createModelLoader } from './registry/model-loader.js';
 import { createDbModelRegistry } from './registry/model-registry.js';
+import { Reloader } from './registry/reloader.js';
 
 const env = loadRecommendationEnv();
 const logger = createLogger('lever-recommendation', env.LOG_LEVEL);
@@ -60,21 +61,23 @@ const recommend = createRecommender({
 
 const app = buildApp({ logger, apiKeys, metrics, recommend });
 
-/** Loads the `production` and `in_experiment` versions before serving (AC-5.6). */
-async function loadModels(): Promise<void> {
-  await ensureBucket(s3, env.LEVER_MODELS_BUCKET);
-  const snapshot = await createDbModelRegistry(database.db).snapshot();
-  const loader = createModelLoader(createS3ArtifactStore(s3));
-  const { catalog, failures } = await buildCatalog(snapshot, holder.current(), loader);
-  reportLoadFailures(failures, metrics, logger);
-  holder.swap(catalog);
-  await Promise.all([productFeatures.refresh(), popularity.refresh()]);
-}
+const reloader = new Reloader({
+  registry: createDbModelRegistry(database.db),
+  loadVersion: createModelLoader(createS3ArtifactStore(s3)),
+  holder,
+  productFeatures,
+  popularity,
+  metrics,
+  logger,
+  pollMs: env.RECO_REGISTRY_POLL_MS,
+  popularityRefreshMs: env.RECO_POPULARITY_REFRESH_MS,
+});
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'shutting down');
   try {
     await app.close();
+    await reloader.stop();
     await holder.close();
     s3.destroy();
     await withTimeout(database.close(), 5_000, 'closing the database pool');
@@ -88,7 +91,9 @@ process.once('SIGINT', (signal) => void shutdown(signal));
 process.once('SIGTERM', (signal) => void shutdown(signal));
 
 try {
-  await loadModels();
+  await ensureBucket(s3, env.LEVER_MODELS_BUCKET);
+  // Loads the `production` and `in_experiment` versions before serving, then polls (AC-5.6).
+  await reloader.start();
   await app.listen({ host: env.RECOMMENDATION_HOST, port: env.RECOMMENDATION_PORT });
 } catch (error) {
   logger.fatal({ err: error }, 'failed to start');
