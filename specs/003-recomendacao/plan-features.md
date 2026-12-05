@@ -180,6 +180,13 @@ Cada tarefa vira um commit em Conventional Commits.
 | T6     | d4b0957 | Paridade em integração; no script, só com `RECO_AUTHOR_READY=1`            |
 | T7     | (este)  | READMEs e `.env.example`; porta do Trino já publicada no compose           |
 
+### Pendências e desvios
+
+- **TODO (quality-003):** o passo de paridade do `test-reco-gold.sh` (D8b) não roda no CI. Ele fica com a `quality-003` e só faz sentido quando as features do autor existirem (`RECO_AUTHOR_READY=1`).
+- **Compra → produto (lacuna da D6):** o evento `purchase` da loja não leva `productId`, então `purchased_within_24h` fica falso em dados reais. Como mapear compras para produtos depende de uma decisão do autor.
+- **Um `data_through` para todos os ambientes (D1):** um ambiente com dados velhos ou escassos segura todos os outros.
+- **Sem histórico na gold:** as tabelas são recriadas a cada execução (`on_table_exists: replace`, como na 002), então a gold guarda só o `data_through` atual, apesar da partição por `data_through`.
+
 ## 6. Perguntas para o autor
 
 1. **D3:** prefere o padrão vazio atrás de `features_author_ready` (pipeline roda antes de você escrever as features) ou que a compilação falhe até o SQL existir?

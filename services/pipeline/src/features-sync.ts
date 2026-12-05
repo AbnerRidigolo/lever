@@ -29,6 +29,9 @@ export const goldFeatureRowSchema = z.object({
 });
 export type GoldFeatureRow = z.infer<typeof goldFeatureRowSchema>;
 
+/** `catalog.schema` of the gold; checked before it is interpolated into SQL. */
+export const GOLD_SCHEMA_PATTERN = /^[a-z_]+\.[a-z_]+$/;
+
 const KEY_COLUMN: Record<FeatureKind, string> = { user: 'user_id', product: 'product_id' };
 
 /**
@@ -36,6 +39,12 @@ const KEY_COLUMN: Record<FeatureKind, string> = { user: 'user_id', product: 'pro
  * the online load copies the offline table, it never recomputes a feature.
  */
 export function latestGoldFeaturesSql(kind: FeatureKind, goldSchema: string): string {
+  if (!GOLD_SCHEMA_PATTERN.test(goldSchema)) {
+    throw new StepFailedError(
+      `features-sync: invalid gold schema ${JSON.stringify(goldSchema)}`,
+      FEATURES_SYNC_FAILED_EXIT_CODE,
+    );
+  }
   const table = `${goldSchema}.${kind}_features`;
   return [
     `SELECT f.environment_id, f.${KEY_COLUMN[kind]} AS key,`,

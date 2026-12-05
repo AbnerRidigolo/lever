@@ -135,6 +135,15 @@ describe('syncOnlineFeatures', () => {
     expect(lines.some((l) => l.msg.includes("'unset'"))).toBe(true);
   });
 
+  it('rejects a gold schema that is not catalog.schema before building the SQL', () => {
+    expect(latestGoldFeaturesSql('user', 'lake.gold_golden')).toContain(
+      'lake.gold_golden.user_features',
+    );
+    for (const bad of ['lake', 'lake.gold; DROP TABLE x', 'Lake.Gold', 'lake.gold.extra']) {
+      expect(() => latestGoldFeaturesSql('user', bad)).toThrow(StepFailedError);
+    }
+  });
+
   it('a non-finite feature value fails the step', async () => {
     const bad: GoldValues[] = [
       [DEV_ENV, 'u-001', DATA_THROUGH, 'fixture-v1', { fixture_a: 'NaN' }],

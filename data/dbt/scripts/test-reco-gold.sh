@@ -10,6 +10,8 @@
 #      users and 50 products (ORDER BY key) is compared with the offline rows, zero tolerance.
 #      Only with RECO_AUTHOR_READY=1: before the author writes the features every row has version
 #      'unset', which the online load never publishes, so there is nothing to compare.
+# TODO(quality-003): step 3 (parity) is not in CI; it belongs to the quality-003 worktree, once
+# the author's features exist.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
