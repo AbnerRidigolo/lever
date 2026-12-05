@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
-import { configVersions, createDb, environments, users, type Database } from '@lever/db';
-import type { EnvironmentKey, ErrorCode, ProjectRole } from '@lever/schemas';
+import {
+  configVersions,
+  createDb,
+  environments,
+  modelDeployments,
+  modelVersions,
+  productFeaturesOnline,
+  userFeaturesOnline,
+  users,
+  type Database,
+} from '@lever/db';
+import type { EnvironmentKey, ErrorCode, ModelStatus, ProjectRole } from '@lever/schemas';
 import { and, eq, max } from 'drizzle-orm';
 import { afterAll, expect, inject } from 'vitest';
 
@@ -80,4 +90,83 @@ export async function expectCode(operation: Promise<unknown>, code: ErrorCode): 
   );
   expect(error).toBeInstanceOf(DomainError);
   expect((error as DomainError).code).toBe(code);
+}
+
+export interface TestModelVersion {
+  kind: 'two_tower' | 'ranker';
+  version: string;
+  featureSchemaVersion?: string;
+  offlineMetrics?: Record<string, number>;
+}
+
+/** Inserts a synthetic model version, as the `ml` registration would (003/AC-3.1). */
+export async function insertModelVersion(
+  db: Database,
+  projectId: string,
+  input: TestModelVersion,
+): Promise<string> {
+  const [row] = await db
+    .insert(modelVersions)
+    .values({
+      projectId,
+      kind: input.kind,
+      version: input.version,
+      artifactUri: `s3://lever-models-test/${input.kind}/${input.version}/model.bin`,
+      artifactSha256: 'a'.repeat(64),
+      featureSchemaVersion: input.featureSchemaVersion ?? 'fs-1',
+      offlineMetrics: input.offlineMetrics ?? { 'recall@200': 0.4 },
+      dataThrough: new Date('2026-11-30T00:00:00Z'),
+      trainedAt: new Date('2026-12-01T00:00:00Z'),
+    })
+    .returning({ id: modelVersions.id });
+  if (row === undefined) throw new Error('model version was not inserted');
+  return row.id;
+}
+
+/** Sets the status of a model version in one environment, bypassing the console. */
+export async function setDeployment(
+  db: Database,
+  projectId: string,
+  versionId: string,
+  key: EnvironmentKey,
+  status: ModelStatus,
+): Promise<void> {
+  const envId = await environmentId(db, projectId, key);
+  const [version] = await db
+    .select({ kind: modelVersions.kind })
+    .from(modelVersions)
+    .where(eq(modelVersions.id, versionId));
+  if (version === undefined) throw new Error('model version not found');
+  await db
+    .insert(modelDeployments)
+    .values({ modelVersionId: versionId, kind: version.kind, environmentId: envId, status })
+    .onConflictDoUpdate({
+      target: [modelDeployments.modelVersionId, modelDeployments.environmentId],
+      set: { status },
+    });
+}
+
+/** One user and one product row of online features with this schema version (003/AC-3.6). */
+export async function insertOnlineFeatures(
+  db: Database,
+  projectId: string,
+  key: EnvironmentKey,
+  featureSchemaVersion: string,
+): Promise<void> {
+  const envId = await environmentId(db, projectId, key);
+  const dataThrough = new Date('2026-11-30T00:00:00Z');
+  await db.insert(userFeaturesOnline).values({
+    environmentId: envId,
+    userId: `user-${randomUUID()}`,
+    features: { orders_30d: 1 },
+    featureSchemaVersion,
+    dataThrough,
+  });
+  await db.insert(productFeaturesOnline).values({
+    environmentId: envId,
+    productId: `prd-${randomUUID().slice(0, 8)}`,
+    features: { price: 10 },
+    featureSchemaVersion,
+    dataThrough,
+  });
 }

@@ -21,6 +21,7 @@ export default async function ProjectLayout({
     { href: `${base}/experiments`, label: 'Experimentos' },
     { href: `${base}/segments`, label: 'Segmentos' },
     { href: `${base}/metrics`, label: 'Métricas' },
+    { href: `${base}/models`, label: 'Modelos' },
     { href: `${base}/members`, label: 'Membros' },
     ...(hasRole(access.role, 'admin') ? [{ href: `${base}/api-keys`, label: 'API keys' }] : []),
     { href: `${base}/audit`, label: 'Auditoria' },
