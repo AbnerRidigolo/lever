@@ -18,6 +18,8 @@ sources:
         columns:
           - name: event_id
             data_tests: [unique, not_null]
+      - name: orders
+        description: Not read by the gold yet (spec 003, plan-features D6).
   - name: lever_pg
     description: Lever database, read-only through the `postgres` catalog of Trino (D7).
     database: postgres
@@ -36,3 +38,6 @@ sources:
               - accepted_values:
                   arguments: { values: ['conversion', 'mean', 'ratio'] }
       - name: experiment_metrics
+      - name: products
+        description: Product catalog per project (spec 003, FR-001).
+      - name: environments

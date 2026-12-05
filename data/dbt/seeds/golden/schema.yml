@@ -91,3 +91,39 @@ seeds:
         project_id: varchar
         value_property: varchar
         denominator_event_name: varchar
+
+  # Spec 003: recommendation gold (plan-features T1).
+  - name: golden_reco_events
+    config:
+      column_types:
+        event_id: varchar
+        event_type: varchar
+        name: varchar
+        user_id: varchar
+        event_ts: varchar
+        properties: varchar
+        environment_id: varchar
+  - name: golden_expected_reco_interactions
+    config:
+      column_types:
+        environment_id: varchar
+        user_id: varchar
+        product_id: varchar
+        event_id: varchar
+        interaction: varchar
+        event_ts: varchar
+        position: integer
+        recommendation_id: varchar
+  - name: golden_environments
+    config:
+      column_types:
+        id: varchar
+        project_id: varchar
+  - name: golden_products
+    config:
+      column_types:
+        project_id: varchar
+        product_id: varchar
+        category: varchar
+        price_cents: integer
+        active: boolean
