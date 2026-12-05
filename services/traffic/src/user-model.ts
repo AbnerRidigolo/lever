@@ -40,7 +40,7 @@ function productId(rng: Rng): string {
   return `prd-${String(uniformInt(rng, 1, STORE_PRODUCT_COUNT)).padStart(4, '0')}`;
 }
 
-function orderId(rng: Rng): string {
+export function orderId(rng: Rng): string {
   let suffix = '';
   for (let i = 0; i < 8; i++) suffix += ORDER_ALPHABET.charAt(uniformInt(rng, 0, 31));
   return `LV-${suffix}`;
