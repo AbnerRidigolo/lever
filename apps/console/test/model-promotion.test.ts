@@ -1,4 +1,4 @@
-import { auditLog, modelDeployments } from '@lever/db';
+import { auditLog, environments, modelDeployments } from '@lever/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
@@ -177,5 +177,27 @@ describe('manual archiving', () => {
       'conflict',
     );
     expect(await statusIn(v1)).toBe('production');
+  });
+
+  it('003/AC-3.2: only a candidate can be archived, in_experiment included (D6)', async () => {
+    await expectCode(
+      archiveModelVersion(project.admin, ref, v2, { environment: 'production' }),
+      'conflict',
+    );
+    expect(await statusIn(v2)).toBe('in_experiment');
+    expect(await auditOf(v2)).toHaveLength(0);
+  });
+
+  it('a missing environment is not_found', async () => {
+    const envId = await environmentId(db, project.projectId, 'development');
+    await db.delete(environments).where(eq(environments.id, envId));
+    await expectCode(
+      archiveModelVersion(project.admin, ref, v3, { environment: 'development' }),
+      'not_found',
+    );
+    await expectCode(
+      promoteModelVersion(project.admin, ref, v3, { environment: 'development', confirm: 'v3' }),
+      'not_found',
+    );
   });
 });

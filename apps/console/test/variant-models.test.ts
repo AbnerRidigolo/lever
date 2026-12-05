@@ -275,6 +275,17 @@ describe('model status follows the experiment lifecycle', () => {
     ]);
   });
 
+  it('003/AC-3.6: online features with more than one schema version block leaving candidate', async () => {
+    await setVariantModels(project.admin, ref, experimentId, fullAssociation);
+    await insertOnlineFeatures(db, project.projectId, 'development', 'fs-1');
+    await insertOnlineFeatures(db, project.projectId, 'development', 'fs-2');
+    await expectCode(start('development'), 'conflict');
+    expect(await statusesOf('v1')).toEqual([
+      'two_tower:candidate:candidate',
+      'ranker:candidate:candidate',
+    ]);
+  });
+
   it('003/AC-3.4: automatic status changes write audit entries', async () => {
     await setVariantModels(project.admin, ref, experimentId, fullAssociation);
     await insertOnlineFeatures(db, project.projectId, 'development', 'fs-1');

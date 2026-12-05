@@ -151,13 +151,13 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 5. Execução
 
-| Tarefa | Commit | Resultado |
-| ------ | ------ | --------- |
-| T1     | —      | —         |
-| T2     | —      | —         |
-| T3     | —      | —         |
-| T4     | —      | —         |
-| T5     | —      | —         |
+| Tarefa | Commit    | Resultado                                                                  |
+| ------ | --------- | -------------------------------------------------------------------------- |
+| T1     | `ffe962f` | Registro de modelos: lista, detalhe e link no console                      |
+| T2     | `2cf0e0d` | Associação variante → par two-tower + ranqueador, congelada em `running`   |
+| T3     | `4ee9202` | `in_experiment` ao iniciar e volta a `candidate` ao concluir (D1, D5)      |
+| T4     | `56ba779` | Promoção com confirmação e arquivamento de `candidate` (D4, D6)            |
+| T5     | `8629dde` | E2E do registro e da promoção; ajustes da revisão final no commit seguinte |
 
 ## 6. Perguntas para o autor
 

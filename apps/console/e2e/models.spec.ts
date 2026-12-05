@@ -1,6 +1,8 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
-import { EDITOR_EMAIL, VIEWER_EMAIL } from './env';
+import postgres from 'postgres';
+
+import { E2E_DATABASE_URL, EDITOR_EMAIL, VIEWER_EMAIL } from './env';
 import { signIn } from './helpers';
 
 async function openModel(page: Page, kind: 'two_tower' | 'ranker', version: string) {
@@ -13,7 +15,34 @@ function productionCard(page: Page) {
   return page.locator('section').filter({ has: page.getByRole('heading', { name: 'production' }) });
 }
 
+/**
+ * Puts the seeded models back as prepare-db leaves them (v1 production, v2 in_experiment in
+ * production), so each test is independent of order and retries.
+ */
+async function resetModels(): Promise<void> {
+  const sql = postgres(E2E_DATABASE_URL, { max: 1, onnotice: () => undefined });
+  try {
+    await sql.begin(async (tx) => {
+      const scope = tx`
+        SELECT d.id FROM model_deployments d
+        JOIN model_versions v ON v.id = d.model_version_id
+        JOIN projects p ON p.id = v.project_id
+        JOIN environments e ON e.id = d.environment_id
+        WHERE p.slug = 'demo-store' AND e.key = 'production'`;
+      await tx`UPDATE model_deployments SET status = 'archived' WHERE id IN (${scope})`;
+      await tx`UPDATE model_deployments SET status = 'production' WHERE id IN (${scope})
+        AND model_version_id IN (SELECT id FROM model_versions WHERE version = 'v1')`;
+      await tx`UPDATE model_deployments SET status = 'in_experiment' WHERE id IN (${scope})
+        AND model_version_id IN (SELECT id FROM model_versions WHERE version = 'v2')`;
+    });
+  } finally {
+    await sql.end();
+  }
+}
+
 test.describe('model registry', () => {
+  test.beforeEach(resetModels);
+
   test('003/AC-3.5: the registry shows v1 and v2 with metrics and the reco-model experiment', async ({
     page,
   }) => {

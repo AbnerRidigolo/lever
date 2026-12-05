@@ -520,7 +520,8 @@ async function loadVersionAndEnvironment(
     .select({ id: environments.id, key: environments.key })
     .from(environments)
     .where(and(eq(environments.projectId, m.access.projectId), eq(environments.key, environment)));
-  if (env === undefined) throw new Error(`environment ${environment} not found`);
+  if (env === undefined)
+    throw new DomainError('not_found', `Ambiente ${environment} não encontrado`);
   return { version, env };
 }
 
@@ -546,8 +547,13 @@ export async function promoteModelVersion(
       }).parse(confirm);
 
       const locked = await m.tx
-        .select({ versionId: modelDeployments.modelVersionId, status: modelDeployments.status })
+        .select({
+          versionId: modelDeployments.modelVersionId,
+          status: modelDeployments.status,
+          label: modelVersions.version,
+        })
         .from(modelDeployments)
+        .innerJoin(modelVersions, eq(modelVersions.id, modelDeployments.modelVersionId))
         .where(
           and(
             eq(modelDeployments.environmentId, env.id),
@@ -559,7 +565,7 @@ export async function promoteModelVersion(
           ),
         )
         .orderBy(asc(modelDeployments.id))
-        .for('update');
+        .for('update', { of: modelDeployments });
       const status = locked.find((row) => row.versionId === version.id)?.status ?? 'candidate';
       if (!canTransitionModelStatus(status, 'production')) {
         throw new DomainError(
@@ -571,13 +577,7 @@ export async function promoteModelVersion(
       const previous = locked.filter(
         (row) => row.status === 'production' && row.versionId !== version.id,
       );
-      const labels: string[] = [];
       for (const row of previous) {
-        const [old] = await m.tx
-          .select({ version: modelVersions.version })
-          .from(modelVersions)
-          .where(eq(modelVersions.id, row.versionId));
-        labels.push(old?.version ?? row.versionId);
         await changeStatus(
           m,
           { id: row.versionId, kind: version.kind, status: 'production' },
@@ -586,7 +586,7 @@ export async function promoteModelVersion(
         );
       }
       await changeStatus(m, { id: version.id, kind: version.kind, status }, env, 'production');
-      return { archived: labels[0] ?? null };
+      return { archived: previous[0]?.label ?? null };
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -619,6 +619,12 @@ export async function archiveModelVersion(
       throw new DomainError(
         'conflict',
         `${version.version} é a única versão em production em ${environment}. Promova outra versão para arquivá-la`,
+      );
+    }
+    if (current.status !== 'candidate') {
+      throw new DomainError(
+        'conflict',
+        `Só uma versão candidate pode ser arquivada; ${version.version} está ${current.status} em ${environment}`,
       );
     }
     await changeStatus(m, current, env, 'archived');
