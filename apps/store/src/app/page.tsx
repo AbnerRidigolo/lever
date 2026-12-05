@@ -1,7 +1,9 @@
+import { Suspense } from 'react';
 import { categorySchema } from '@/catalog/schema';
 import { getCatalog } from '@/catalog/store-catalog';
 import { Banner } from '@/components/banner';
 import { ProductGrid } from '@/components/product-grid';
+import { Recommendations } from '@/components/recommendations';
 import { TrackPageView } from '@/components/track-page-view';
 import { isNewBannerOn } from '@/lever';
 
@@ -25,6 +27,10 @@ export default async function HomePage({
     <div className="flex flex-col gap-8">
       <TrackPageView path="/" />
       <Banner kind={newBanner ? 'new' : 'default'} />
+      {/* The page never waits for the service: empty fallback (003/AC-6.6). */}
+      <Suspense fallback={null}>
+        <Recommendations slot="home" />
+      </Suspense>
       <ProductGrid
         products={catalog.list(category).slice(0, HOME_GRID_LIMIT)}
         category={category}
