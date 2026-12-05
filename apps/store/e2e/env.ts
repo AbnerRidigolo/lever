@@ -1,6 +1,9 @@
 // Port of the store in the E2E tests (store plan, D10): 3102, apart from the console's 3100.
 export const STORE_URL = 'http://localhost:3102';
 
+/** Fake recommendation service of the stub E2E (e2e/fake-reco.ts). */
+export const FAKE_RECO_URL = 'http://127.0.0.1:4105';
+
 /** Postgres server of the E2E tests: DATABASE_URL, or the local compose one (fictitious password). */
 export const ADMIN_DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://lever:lever-local-password@localhost:5432/lever';
