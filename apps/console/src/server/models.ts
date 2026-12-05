@@ -1,6 +1,7 @@
 import {
   environments,
   experiments,
+  experimentVariants,
   experimentVariantModels,
   modelDeployments,
   modelVersions,
@@ -14,9 +15,13 @@ import {
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { variantModelsInputSchema, type VariantModelsInput } from '@/lib/form';
+
 import { requireRole, type ProjectRef } from './authz';
-import type { ServiceContext } from './context';
+import type { ServiceContext, Transaction } from './context';
 import { DomainError } from './errors';
+import { isRunningAnywhere, loadForChange } from './experiments';
+import { runMutation } from './mutation';
 
 export interface ModelAssociation {
   experimentId: string;
@@ -150,4 +155,143 @@ export async function getModelVersion(
   const [view] = await withDetails(ctx.db, [row]);
   if (view === undefined) throw new Error('model version vanished');
   return view;
+}
+
+type VariantModels = VariantModelsInput['variants'];
+
+/** Current association of an experiment, as version labels, ordered by variant. */
+async function readVariantModels(
+  db: Pick<Transaction, 'select'>,
+  experimentId: string,
+): Promise<VariantModels> {
+  const rows = await db
+    .select({
+      variantKey: experimentVariantModels.variantKey,
+      twoTowerVersionId: experimentVariantModels.twoTowerVersionId,
+      rankerVersionId: experimentVariantModels.rankerVersionId,
+    })
+    .from(experimentVariantModels)
+    .where(eq(experimentVariantModels.experimentId, experimentId))
+    .orderBy(asc(experimentVariantModels.variantKey));
+  const ids = [...new Set(rows.flatMap((row) => [row.twoTowerVersionId, row.rankerVersionId]))];
+  const labels = new Map<string, string>();
+  if (ids.length > 0) {
+    const versions = await db
+      .select({ id: modelVersions.id, version: modelVersions.version })
+      .from(modelVersions)
+      .where(inArray(modelVersions.id, ids));
+    for (const version of versions) labels.set(version.id, version.version);
+  }
+  return rows.map((row) => ({
+    variantKey: row.variantKey,
+    twoTowerVersion: labels.get(row.twoTowerVersionId) ?? '',
+    rankerVersion: labels.get(row.rankerVersionId) ?? '',
+  }));
+}
+
+/** Variant → model versions of an experiment (AC-6.1). */
+export async function getVariantModels(
+  ctx: ServiceContext,
+  where: ProjectRef,
+  experimentId: string,
+): Promise<VariantModels> {
+  const access = await requireRole(ctx, where, 'viewer');
+  const [experiment] = await ctx.db
+    .select({ id: experiments.id })
+    .from(experiments)
+    .where(and(eq(experiments.id, experimentId), eq(experiments.projectId, access.projectId)));
+  if (experiment === undefined) throw new DomainError('not_found', 'Experimento não encontrado');
+  return readVariantModels(ctx.db, experimentId);
+}
+
+function invalid(path: string, message: string): DomainError {
+  return new DomainError('validation_failed', message, [{ path, message }]);
+}
+
+/**
+ * Replaces the variant → model association of an experiment (AC-6.1). Every version must belong
+ * to the project and fit its slot; the association is frozen while the experiment runs in any
+ * environment (FR-007) and once it is completed.
+ */
+export async function setVariantModels(
+  ctx: ServiceContext,
+  where: ProjectRef,
+  experimentId: string,
+  input: unknown,
+): Promise<void> {
+  const { variants } = variantModelsInputSchema.parse(input);
+  await runMutation(ctx, where, 'editor', async (m) => {
+    const { experiment, states } = await loadForChange(m.tx, m.access.projectId, experimentId);
+    if (experiment.status === 'completed') {
+      throw new DomainError('conflict', 'Um experimento concluído não pode ser alterado');
+    }
+    if (isRunningAnywhere(states)) {
+      throw new DomainError(
+        'conflict',
+        'A associação de modelos não muda com o experimento em execução. Pause-o em todos os ambientes',
+      );
+    }
+
+    const variantKeys = new Set(
+      (
+        await m.tx
+          .select({ key: experimentVariants.key })
+          .from(experimentVariants)
+          .where(eq(experimentVariants.experimentId, experimentId))
+      ).map((row) => row.key),
+    );
+    const versions = await m.tx
+      .select({ id: modelVersions.id, kind: modelVersions.kind, version: modelVersions.version })
+      .from(modelVersions)
+      .where(eq(modelVersions.projectId, m.access.projectId));
+    const idOf = (kind: ModelKind, label: string) =>
+      versions.find((version) => version.kind === kind && version.version === label)?.id;
+
+    const seen = new Set<string>();
+    const rows = variants.map((variant, index) => {
+      if (!variantKeys.has(variant.variantKey)) {
+        throw invalid(
+          `variants.${String(index)}.variantKey`,
+          `Variante "${variant.variantKey}" não existe`,
+        );
+      }
+      if (seen.has(variant.variantKey)) {
+        throw invalid(
+          `variants.${String(index)}.variantKey`,
+          `Variante "${variant.variantKey}" repetida`,
+        );
+      }
+      seen.add(variant.variantKey);
+      const twoTowerVersionId = idOf('two_tower', variant.twoTowerVersion);
+      if (twoTowerVersionId === undefined) {
+        throw invalid(
+          `variants.${String(index)}.twoTowerVersion`,
+          `Não há versão two-tower "${variant.twoTowerVersion}" neste projeto`,
+        );
+      }
+      const rankerVersionId = idOf('ranker', variant.rankerVersion);
+      if (rankerVersionId === undefined) {
+        throw invalid(
+          `variants.${String(index)}.rankerVersion`,
+          `Não há versão de ranqueador "${variant.rankerVersion}" neste projeto`,
+        );
+      }
+      return { experimentId, variantKey: variant.variantKey, twoTowerVersionId, rankerVersionId };
+    });
+
+    const before = await readVariantModels(m.tx, experimentId);
+    await m.tx
+      .delete(experimentVariantModels)
+      .where(eq(experimentVariantModels.experimentId, experimentId));
+    if (rows.length > 0) await m.tx.insert(experimentVariantModels).values(rows);
+    const after = await readVariantModels(m.tx, experimentId);
+
+    m.audit({
+      action: 'update',
+      resourceType: 'experiment',
+      resourceId: experimentId,
+      before: { variantModels: before },
+      after: { variantModels: after },
+    });
+  });
 }

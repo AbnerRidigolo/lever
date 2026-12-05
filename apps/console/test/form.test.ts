@@ -9,6 +9,8 @@ import {
   parseRuleValue,
   planFromForm,
   percentToBps,
+  variantModelsFromForm,
+  variantModelsInputSchema,
 } from '@/lib/form';
 
 describe('form parsing', () => {
@@ -114,5 +116,24 @@ describe('planFromForm', () => {
     expect(form('1.000').plannedSampleSize).toBeNaN();
     expect(form('12 000').plannedSampleSize).toBeNaN();
     expect(form('0,05').alpha).toBe(0.05);
+  });
+});
+
+describe('variantModelsFromForm', () => {
+  it('003/AC-6.1: reads one pair per variant and skips variants left empty', () => {
+    const form = new FormData();
+    form.set('twoTower:v1', 'v1');
+    form.set('ranker:v1', 'v1');
+    form.set('twoTower:v2', '');
+    form.set('ranker:v2', '');
+    form.set('twoTower:v3', 'v2');
+    form.set('ranker:v3', '');
+    expect(variantModelsFromForm(form)).toEqual({
+      variants: [
+        { variantKey: 'v1', twoTowerVersion: 'v1', rankerVersion: 'v1' },
+        { variantKey: 'v3', twoTowerVersion: 'v2', rankerVersion: '' },
+      ],
+    });
+    expect(variantModelsInputSchema.safeParse(variantModelsFromForm(form)).success).toBe(false);
   });
 });
