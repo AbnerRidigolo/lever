@@ -13,6 +13,8 @@ export * from './exposure.js';
 export * from './flag.js';
 export * from './metrics.js';
 export * from './orders.js';
+export * from './products.js';
+export * from './recommendation.js';
 export * from './segment.js';
 export * from './stats.js';
 export * from './stream.js';

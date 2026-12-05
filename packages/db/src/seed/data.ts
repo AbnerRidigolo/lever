@@ -46,6 +46,7 @@ export const SEED_IDS = {
     'revenue-per-user': '00000000-0000-4000-8000-000000000061',
     'add-to-cart-rate': '00000000-0000-4000-8000-000000000062',
     'checkout-error-rate': '00000000-0000-4000-8000-000000000063',
+    'reco-ctr': '00000000-0000-4000-8000-00000000006d',
   },
   checkoutLayoutMetrics: {
     'checkout-conversion': '00000000-0000-4000-8000-000000000064',
@@ -58,7 +59,23 @@ export const SEED_IDS = {
     'revenue-per-user': '00000000-0000-4000-8000-000000000069',
     'add-to-cart-rate': '00000000-0000-4000-8000-00000000006a',
     'checkout-error-rate': '00000000-0000-4000-8000-00000000006b',
+    'reco-ctr': '00000000-0000-4000-8000-00000000006c',
   },
+  recoModelExperiment: '00000000-0000-4000-8000-000000000070',
+  recoModelVariants: {
+    v1: '00000000-0000-4000-8000-000000000071',
+    v2: '00000000-0000-4000-8000-000000000072',
+  },
+  recoModelEnvironments: {
+    development: '00000000-0000-4000-8000-000000000073',
+    production: '00000000-0000-4000-8000-000000000074',
+  },
+  recoModelMetrics: {
+    'reco-ctr': '00000000-0000-4000-8000-000000000075',
+    'checkout-conversion': '00000000-0000-4000-8000-000000000076',
+    'checkout-error-rate': '00000000-0000-4000-8000-000000000077',
+  },
+  recoModelAudit: '00000000-0000-4000-8000-000000000078',
 } as const;
 
 export const SEED_CREATED_AT = new Date('2026-10-29T00:00:00.000Z');
@@ -160,3 +177,45 @@ export const checkoutLayoutPlan = experimentPlanSchema.parse({
   plannedSampleSize: 14_748,
   mde: { kind: 'absolute', value: 0.01 },
 });
+
+/** Click-through rate of the recommendation showcase (003/AC-6.4, plan-base D6). */
+export const recoCtrMetric = metricDefinitionSchema.parse({
+  key: 'reco-ctr',
+  name: 'Recommendation CTR',
+  type: 'ratio',
+  eventName: 'reco_click',
+  denominatorEventName: 'reco_impression',
+  direction: 'increase',
+});
+
+/**
+ * `reco-model`: v1 (control) against v2, 50/50 (003/AC-6.4). Draft in both environments and with
+ * no model associations: the console links the trained versions later (plan-base D6).
+ */
+export const recoModelExperiment = {
+  id: SEED_IDS.recoModelExperiment,
+  salt: 'seed-reco-model-5c2a8d17',
+  status: 'draft' as const satisfies ExperimentStatus,
+  ...experimentDefinitionSchema.parse({
+    key: 'reco-model',
+    hypothesis:
+      'The v2 recommendation models increase the showcase click-through rate compared with v1.',
+    variants: [
+      { key: 'v1', weightBps: 5_000, isControl: true },
+      { key: 'v2', weightBps: 5_000, isControl: false },
+    ],
+    segmentKey: null,
+  }),
+};
+
+export const recoModelStatusByEnvironment = {
+  development: 'draft',
+  production: 'draft',
+} as const satisfies Record<EnvironmentKey, ExperimentStatus>;
+
+/** reco-ctr is primary, checkout conversion secondary and checkout error rate the guardrail. */
+export const recoModelMetrics = experimentMetricsSchema.parse([
+  { metricKey: 'reco-ctr', role: 'primary' },
+  { metricKey: 'checkout-conversion', role: 'secondary' },
+  { metricKey: 'checkout-error-rate', role: 'guardrail' },
+]);

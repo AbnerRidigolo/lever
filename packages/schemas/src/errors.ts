@@ -10,6 +10,7 @@ export const ERROR_CODES = [
   'rate_limited',
   'internal',
   'service_unavailable',
+  'model_version_not_found',
 ] as const;
 export const errorCodeSchema = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
@@ -25,6 +26,7 @@ export const ERROR_HTTP_STATUS = {
   rate_limited: 429,
   internal: 500,
   service_unavailable: 503,
+  model_version_not_found: 404,
 } as const satisfies Record<ErrorCode, number>;
 
 export const errorDetailSchema = z.object({

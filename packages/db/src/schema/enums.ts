@@ -9,6 +9,8 @@ import {
   METRIC_DIRECTIONS,
   METRIC_ROLES,
   METRIC_TYPES,
+  MODEL_KINDS,
+  MODEL_STATUSES,
   PROJECT_ROLES,
   RESULT_METHODS,
   STORE_ORDER_STATUSES,
@@ -29,3 +31,5 @@ export const mdeKindEnum = pgEnum('mde_kind', MDE_KINDS);
 export const analysisRunStatusEnum = pgEnum('analysis_run_status', ANALYSIS_RUN_STATUSES);
 export const resultMethodEnum = pgEnum('result_method', RESULT_METHODS);
 export const storeOrderStatusEnum = pgEnum('store_order_status', STORE_ORDER_STATUSES);
+export const modelKindEnum = pgEnum('model_kind', MODEL_KINDS);
+export const modelStatusEnum = pgEnum('model_status', MODEL_STATUSES);

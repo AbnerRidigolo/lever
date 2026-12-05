@@ -12,6 +12,7 @@ import {
   flagEnvironments,
   flags,
   metrics,
+  products,
   projectMembers,
   projects,
   users,
@@ -22,13 +23,19 @@ import {
   checkoutLayoutPlan,
   checkoutLayoutStatusByEnvironment,
   newBannerFlag,
+  recoCtrMetric,
+  recoModelExperiment,
+  recoModelMetrics,
+  recoModelStatusByEnvironment,
   newBannerSettings,
   SEED_IDS,
   seedAdmin,
   seedMetrics,
   seedProject,
 } from './data.js';
+import { generateCatalog } from './catalog.js';
 
+export * from './catalog.js';
 export * from './data.js';
 
 function fixedId(ids: Record<string, string>, key: string, what: string): string {
@@ -43,11 +50,20 @@ const variantId = (key: string) => fixedId(SEED_IDS.checkoutLayoutVariants, key,
 const metricId = (key: string) => fixedId(SEED_IDS.metrics, key, 'metric');
 const experimentMetricId = (key: string) =>
   fixedId(SEED_IDS.checkoutLayoutMetrics, key, 'experiment metric');
+const recoVariantId = (key: string) => fixedId(SEED_IDS.recoModelVariants, key, 'variant');
+const recoExperimentMetricId = (key: string) =>
+  fixedId(SEED_IDS.recoModelMetrics, key, 'experiment metric');
+
+/** Every seeded metric: the 002 catalog plus reco-ctr (003/AC-6.4). */
+const allSeedMetrics = [...seedMetrics, recoCtrMetric];
+
+const CATALOG_BATCH_SIZE = 500;
 
 /**
  * Inserts the demo project, its environments, an admin, the `new-banner` flag and the
  * `checkout-layout` experiment with its sample-size plan, the demo metrics and their
- * attachment to the experiment. Idempotent: rows that already exist are left untouched.
+ * attachment to the experiment, the draft `reco-model` experiment (003/AC-6.4) and the synthetic
+ * catalog (003/AC-1.1). Idempotent: rows that already exist are left untouched.
  */
 export async function seed(db: Database): Promise<void> {
   await db.transaction(async (tx) => {
@@ -159,7 +175,7 @@ export async function seed(db: Database): Promise<void> {
     await tx
       .insert(metrics)
       .values(
-        seedMetrics.map((metric) => ({
+        allSeedMetrics.map((metric) => ({
           id: metricId(metric.key),
           projectId: seedProject.id,
           key: metric.key,
@@ -179,6 +195,57 @@ export async function seed(db: Database): Promise<void> {
         checkoutLayoutMetrics.map((entry) => ({
           id: experimentMetricId(entry.metricKey),
           experimentId: checkoutLayoutExperiment.id,
+          metricId: metricId(entry.metricKey),
+          role: entry.role,
+        })),
+      )
+      .onConflictDoNothing();
+
+    // reco-model (003/AC-6.4): draft, no model versions nor variant associations (plan-base D6).
+    await tx
+      .insert(experiments)
+      .values({
+        id: recoModelExperiment.id,
+        projectId: seedProject.id,
+        key: recoModelExperiment.key,
+        hypothesis: recoModelExperiment.hypothesis,
+        status: recoModelExperiment.status,
+        salt: recoModelExperiment.salt,
+        segmentId: null,
+      })
+      .onConflictDoNothing();
+
+    await tx
+      .insert(experimentVariants)
+      .values(
+        recoModelExperiment.variants.map((variant) => ({
+          id: recoVariantId(variant.key),
+          experimentId: recoModelExperiment.id,
+          key: variant.key,
+          weightBps: variant.weightBps,
+          isControl: variant.isControl,
+        })),
+      )
+      .onConflictDoNothing();
+
+    await tx
+      .insert(experimentEnvironments)
+      .values(
+        ENVIRONMENT_KEYS.map((key) => ({
+          id: SEED_IDS.recoModelEnvironments[key],
+          experimentId: recoModelExperiment.id,
+          environmentId: SEED_IDS.environments[key],
+          status: recoModelStatusByEnvironment[key],
+        })),
+      )
+      .onConflictDoNothing();
+
+    await tx
+      .insert(experimentMetrics)
+      .values(
+        recoModelMetrics.map((entry) => ({
+          id: recoExperimentMetricId(entry.metricKey),
+          experimentId: recoModelExperiment.id,
           metricId: metricId(entry.metricKey),
           role: entry.role,
         })),
@@ -212,7 +279,17 @@ export async function seed(db: Database): Promise<void> {
             variants: checkoutLayoutExperiment.variants,
           },
         },
-        ...seedMetrics.map((metric) => ({
+        {
+          id: SEED_IDS.recoModelAudit,
+          projectId: seedProject.id,
+          actorId: seedAdmin.id,
+          action: 'create',
+          resourceType: 'experiment',
+          resourceId: recoModelExperiment.id,
+          before: null,
+          after: { key: recoModelExperiment.key, variants: recoModelExperiment.variants },
+        },
+        ...allSeedMetrics.map((metric) => ({
           id: fixedId(SEED_IDS.metricAudit, metric.key, 'metric audit'),
           projectId: seedProject.id,
           actorId: seedAdmin.id,
@@ -224,5 +301,17 @@ export async function seed(db: Database): Promise<void> {
         })),
       ])
       .onConflictDoNothing();
+
+    const catalog = generateCatalog();
+    for (let start = 0; start < catalog.length; start += CATALOG_BATCH_SIZE) {
+      await tx
+        .insert(products)
+        .values(
+          catalog
+            .slice(start, start + CATALOG_BATCH_SIZE)
+            .map((product) => ({ ...product, projectId: seedProject.id })),
+        )
+        .onConflictDoNothing();
+    }
   });
 }
