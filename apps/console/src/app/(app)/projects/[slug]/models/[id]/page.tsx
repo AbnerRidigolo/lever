@@ -1,12 +1,16 @@
 import { ENVIRONMENT_KEYS } from '@lever/schemas';
 import Link from 'next/link';
 
+import { archiveModelAction } from '@/app/actions/models';
+import { ActionForm, SubmitButton } from '@/components/action-form';
 import { History } from '@/components/history';
+import { PromoteForm } from '@/components/promote-form';
 import { Badge, Card, PageTitle } from '@/components/ui';
 import { MODEL_KIND_LABELS, MODEL_STATUS_TONES, formatOfflineMetrics } from '@/lib/model-labels';
 import { loadOrDeny, pageContext } from '@/server/action';
 import { listAuditEntries } from '@/server/audit';
-import { getModelVersion } from '@/server/models';
+import { hasRole, requireRole } from '@/server/authz';
+import { getModelVersion, listModelVersions } from '@/server/models';
 
 export default async function ModelVersionPage({
   params,
@@ -15,12 +19,17 @@ export default async function ModelVersionPage({
 }) {
   const { slug, id } = await params;
   const ctx = await pageContext();
-  const [version, history] = await loadOrDeny(() =>
+  const [access, version, history] = await loadOrDeny(() =>
     Promise.all([
+      requireRole(ctx, { slug }, 'viewer'),
       getModelVersion(ctx, { slug }, id),
       listAuditEntries(ctx, { slug }, { resourceType: 'model_version', resourceId: id }),
     ]),
   );
+  const canEdit = hasRole(access.role, 'editor');
+  const sameKind = canEdit ? await listModelVersions(ctx, { slug }, { kind: version.kind }) : [];
+  const productionIn = (environment: (typeof ENVIRONMENT_KEYS)[number]) =>
+    sameKind.find((other) => other.statuses[environment] === 'production')?.version ?? null;
 
   return (
     <main className="flex flex-col gap-4">
@@ -47,6 +56,34 @@ export default async function ModelVersionPage({
                 {version.statuses[environment]}
               </Badge>
             </p>
+            {canEdit && version.statuses[environment] === 'in_experiment' ? (
+              <div className="mt-3">
+                <PromoteForm
+                  slug={slug}
+                  versionId={id}
+                  version={version.version}
+                  environment={environment}
+                  current={productionIn(environment)}
+                />
+              </div>
+            ) : null}
+            {canEdit && version.statuses[environment] === 'candidate' ? (
+              <div className="mt-3">
+                <ActionForm
+                  action={archiveModelAction.bind(null, slug, id, environment)}
+                  confirm={`Arquivar ${version.version} em ${environment}? Não há volta.`}
+                >
+                  <div>
+                    <SubmitButton variant="danger">Arquivar em {environment}</SubmitButton>
+                  </div>
+                </ActionForm>
+              </div>
+            ) : null}
+            {version.statuses[environment] === 'production' ? (
+              <p className="mt-3 text-sm text-neutral-500">
+                Para tirar esta versão de production, promova outra do mesmo tipo.
+              </p>
+            ) : null}
           </Card>
         ))}
       </div>

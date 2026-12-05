@@ -20,11 +20,16 @@ import {
 import { and, asc, eq, inArray, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { variantModelsInputSchema, type VariantModelsInput } from '@/lib/form';
+import {
+  archiveModelInputSchema,
+  promoteModelInputSchema,
+  variantModelsInputSchema,
+  type VariantModelsInput,
+} from '@/lib/form';
 
 import { requireRole, type ProjectRef } from './authz';
 import type { ServiceContext, Transaction } from './context';
-import { DomainError } from './errors';
+import { DomainError, isUniqueViolation } from './errors';
 import { isRunningAnywhere, loadForChange } from './experiments';
 import { runMutation, type Mutation } from './mutation';
 
@@ -493,4 +498,129 @@ export async function syncVariantModelStatuses(
   for (const version of inExperiment) {
     if (!used.has(version.id)) await changeStatus(m, version, environment, 'candidate');
   }
+}
+
+/** A version of the project and an environment, both loaded for a status change. */
+async function loadVersionAndEnvironment(
+  m: Mutation,
+  versionId: string,
+  environment: EnvironmentKey,
+): Promise<{ version: ModelVersionRow; env: EnvironmentRef }> {
+  const parsed = z.uuid().safeParse(versionId);
+  const [version] = parsed.success
+    ? await m.tx
+        .select()
+        .from(modelVersions)
+        .where(
+          and(eq(modelVersions.id, parsed.data), eq(modelVersions.projectId, m.access.projectId)),
+        )
+    : [];
+  if (version === undefined) throw new DomainError('not_found', 'Versão de modelo não encontrada');
+  const [env] = await m.tx
+    .select({ id: environments.id, key: environments.key })
+    .from(environments)
+    .where(and(eq(environments.projectId, m.access.projectId), eq(environments.key, environment)));
+  if (env === undefined) throw new Error(`environment ${environment} not found`);
+  return { version, env };
+}
+
+/**
+ * Promotes an `in_experiment` version to `production` in one environment (AC-3.7). The editor
+ * confirms by typing the version label (D4). The previous `production` of the same kind and
+ * environment is archived first, in the same transaction, so the partial unique index holds;
+ * the deployment rows are locked like `loadForChange` does, and a concurrent promotion that
+ * still collides on the index comes back as `conflict` (AC-3.2).
+ */
+export async function promoteModelVersion(
+  ctx: ServiceContext,
+  where: ProjectRef,
+  versionId: string,
+  input: unknown,
+): Promise<{ archived: string | null }> {
+  const { environment, confirm } = promoteModelInputSchema.parse(input);
+  try {
+    return await runMutation(ctx, where, 'editor', async (m) => {
+      const { version, env } = await loadVersionAndEnvironment(m, versionId, environment);
+      z.literal(version.version, {
+        error: `Digite ${version.version} para confirmar a promoção`,
+      }).parse(confirm);
+
+      const locked = await m.tx
+        .select({ versionId: modelDeployments.modelVersionId, status: modelDeployments.status })
+        .from(modelDeployments)
+        .where(
+          and(
+            eq(modelDeployments.environmentId, env.id),
+            eq(modelDeployments.kind, version.kind),
+            or(
+              eq(modelDeployments.status, 'production'),
+              eq(modelDeployments.modelVersionId, version.id),
+            ),
+          ),
+        )
+        .orderBy(asc(modelDeployments.id))
+        .for('update');
+      const status = locked.find((row) => row.versionId === version.id)?.status ?? 'candidate';
+      if (!canTransitionModelStatus(status, 'production')) {
+        throw new DomainError(
+          'conflict',
+          `Só uma versão in_experiment pode ser promovida; ${version.version} está ${status} em ${environment}`,
+        );
+      }
+
+      const previous = locked.filter(
+        (row) => row.status === 'production' && row.versionId !== version.id,
+      );
+      const labels: string[] = [];
+      for (const row of previous) {
+        const [old] = await m.tx
+          .select({ version: modelVersions.version })
+          .from(modelVersions)
+          .where(eq(modelVersions.id, row.versionId));
+        labels.push(old?.version ?? row.versionId);
+        await changeStatus(
+          m,
+          { id: row.versionId, kind: version.kind, status: 'production' },
+          env,
+          'archived',
+        );
+      }
+      await changeStatus(m, { id: version.id, kind: version.kind, status }, env, 'production');
+      return { archived: labels[0] ?? null };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new DomainError(
+        'conflict',
+        'Outra promoção aconteceu ao mesmo tempo neste ambiente. Recarregue e tente de novo',
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Archives a version in one environment (section 8.4, D6). A `candidate` can be archived; the
+ * `production` one cannot, since there is never another `production` of the same kind there:
+ * promote a replacement instead, which archives it.
+ */
+export async function archiveModelVersion(
+  ctx: ServiceContext,
+  where: ProjectRef,
+  versionId: string,
+  input: unknown,
+): Promise<void> {
+  const { environment } = archiveModelInputSchema.parse(input);
+  await runMutation(ctx, where, 'editor', async (m) => {
+    const { version, env } = await loadVersionAndEnvironment(m, versionId, environment);
+    const [current] = await lockVersionsIn(m.tx, [version.id], env.id);
+    if (current === undefined) throw new Error('model version vanished');
+    if (current.status === 'production') {
+      throw new DomainError(
+        'conflict',
+        `${version.version} é a única versão em production em ${environment}. Promova outra versão para arquivá-la`,
+      );
+    }
+    await changeStatus(m, current, env, 'archived');
+  });
 }

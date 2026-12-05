@@ -1,4 +1,9 @@
-import { variantModelSchema, type FlagType, type SegmentCondition } from '@lever/schemas';
+import {
+  environmentKeySchema,
+  variantModelSchema,
+  type FlagType,
+  type SegmentCondition,
+} from '@lever/schemas';
 import { z } from 'zod';
 
 /** Text of a form field; an absent field is an empty string. */
@@ -188,3 +193,14 @@ export function variantModelsFromForm(form: FormData): unknown {
   }
   return { variants };
 }
+
+/**
+ * Promotion to `production` (003/AC-3.7). `confirm` is the version label typed by the editor;
+ * the service checks it against the version (plan D4). Local to the console for now (plan D7).
+ */
+export const promoteModelInputSchema = z.object({
+  environment: environmentKeySchema,
+  confirm: z.string().max(64),
+});
+
+export const archiveModelInputSchema = z.object({ environment: environmentKeySchema });

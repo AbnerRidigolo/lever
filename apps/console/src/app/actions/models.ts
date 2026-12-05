@@ -3,9 +3,9 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionState } from '@/lib/action-state';
-import { variantModelsFromForm } from '@/lib/form';
+import { text, variantModelsFromForm } from '@/lib/form';
 import { runAction } from '@/server/action';
-import { setVariantModels } from '@/server/models';
+import { archiveModelVersion, promoteModelVersion, setVariantModels } from '@/server/models';
 
 export async function setVariantModelsAction(
   slug: string,
@@ -18,5 +18,36 @@ export async function setVariantModelsAction(
   }, 'Modelos salvos');
   revalidatePath(`/projects/${slug}/experiments/${experimentId}`);
   revalidatePath(`/projects/${slug}/models`);
+  return state;
+}
+
+export async function promoteModelAction(
+  slug: string,
+  versionId: string,
+  environment: string,
+  _state: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const state = await runAction(async (ctx) => {
+    await promoteModelVersion(ctx, { slug }, versionId, {
+      environment,
+      confirm: text(form, 'confirm'),
+    });
+  }, `Promovida para production em ${environment}`);
+  revalidatePath(`/projects/${slug}/models`, 'layout');
+  return state;
+}
+
+export async function archiveModelAction(
+  slug: string,
+  versionId: string,
+  environment: string,
+  _state: ActionState,
+  _form: FormData,
+): Promise<ActionState> {
+  const state = await runAction(async (ctx) => {
+    await archiveModelVersion(ctx, { slug }, versionId, { environment });
+  }, `Arquivada em ${environment}`);
+  revalidatePath(`/projects/${slug}/models`, 'layout');
   return state;
 }
