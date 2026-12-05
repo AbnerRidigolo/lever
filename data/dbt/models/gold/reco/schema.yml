@@ -35,3 +35,45 @@ models:
               config:
                 where: "interaction = 'reco_impression'"
 
+  # Feature models (plan-features T2). Their SQL is the author's (spec 003, 8.1); these tests are
+  # the contract any definition must keep.
+  - name: user_features
+    description: User features per data_through (spec 003, 7.2); online copy in user_features_online.
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['environment_id', 'user_id', 'data_through'] }
+    columns:
+      - name: environment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('reco_data_through'), field: environment_id }
+      - name: user_id
+        data_tests: [not_null]
+      - name: data_through
+        data_tests: [not_null]
+      - name: feature_schema_version
+        data_tests: [not_null]
+      - name: features
+        data_tests: [not_null, finite_map_values]
+
+  - name: product_features
+    description: Product features per data_through (spec 003, 7.2); online copy in product_features_online.
+    data_tests:
+      - unique_combination:
+          arguments: { columns: ['environment_id', 'product_id', 'data_through'] }
+    columns:
+      - name: environment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: { to: ref('reco_data_through'), field: environment_id }
+      - name: product_id
+        data_tests: [not_null]
+      - name: data_through
+        data_tests: [not_null]
+      - name: feature_schema_version
+        data_tests: [not_null]
+      - name: features
+        data_tests: [not_null, finite_map_values]
+

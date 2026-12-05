@@ -15,6 +15,9 @@ vars:
   golden: false
   # true (with golden): read a seed with a duplicate key on purpose (002/AC-3.6).
   ac_3_6_broken_seed: false
+  # true once the author writes the feature definitions of user_features and product_features
+  # (spec 003, 8.1). While false the models emit empty features with version 'unset' (D3).
+  features_author_ready: false
 
 models:
   lever_gold:
