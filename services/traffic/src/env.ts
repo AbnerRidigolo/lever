@@ -13,6 +13,10 @@ export const trafficEnvSchema = z.object({
   LEVER_COLLECTOR_URL: httpUrl.default('http://localhost:4100'),
   /** Only the `store` mode needs it (plan-traffic, D1). */
   LEVER_STORE_URL: httpUrl.optional(),
+  /** `POST /v1/recommendations`; only the reco-model experiment phase calls it (003, D8). */
+  LEVER_RECOMMENDATION_URL: httpUrl.default('http://localhost:4300'),
+  /** The catalog source of the reco-model scenario (003, D1); other scenarios ignore it. */
+  DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** `/metrics` while the run lasts; 0 picks a free port. */
   TRAFFIC_METRICS_PORT: z.coerce.number().int().min(0).max(65_535).default(4200),

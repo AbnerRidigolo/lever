@@ -13,11 +13,13 @@
     "traffic:run": "node --env-file-if-exists=../../.env --import ./dist/telemetry.js dist/main.js"
   },
   "dependencies": {
+    "@lever/db": "workspace:*",
     "@lever/schemas": "workspace:*",
     "@lever/sdk": "workspace:*",
     "@opentelemetry/exporter-trace-otlp-http": "0.223.0",
     "@opentelemetry/instrumentation-http": "0.223.0",
     "@opentelemetry/sdk-node": "0.223.0",
+    "drizzle-orm": "0.45.4",
     "pino": "10.3.1",
     "prom-client": "15.1.3",
     "zod": "4.6.7"
@@ -26,12 +28,10 @@
     "@aws-sdk/client-s3": "3.1168.0",
     "@lever/collector": "workspace:*",
     "@lever/config": "workspace:*",
-    "@lever/db": "workspace:*",
     "@lever/decision": "workspace:*",
     "@testcontainers/postgresql": "12.2.1",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.0.5",
-    "drizzle-orm": "0.45.4",
     "eslint": "10.12.0",
     "testcontainers": "12.2.1",
     "typescript": "6.0.3",
