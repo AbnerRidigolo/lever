@@ -17,10 +17,12 @@ import { hasRole, requireRole } from '@/server/authz';
 import { canTransition, getExperiment } from '@/server/experiments';
 import { getExperimentSetup } from '@/server/experiment-metrics';
 import { listMetrics } from '@/server/metrics';
+import { getVariantModels, listModelVersions } from '@/server/models';
 import { listSegments } from '@/server/segments';
 
 import { MetricsSection } from './metrics-section';
 import { PlanSection } from './plan-section';
+import { VariantModelsSection } from './variant-models-section';
 
 const TRANSITION_LABELS = {
   draft: '',
@@ -36,16 +38,19 @@ export default async function ExperimentPage({
 }) {
   const { slug, id } = await params;
   const ctx = await pageContext();
-  const [access, experiment, segments, history, setup, catalog] = await loadOrDeny(() =>
-    Promise.all([
-      requireRole(ctx, { slug }, 'viewer'),
-      getExperiment(ctx, { slug }, id),
-      listSegments(ctx, { slug }),
-      listAuditEntries(ctx, { slug }, { resourceId: id }),
-      getExperimentSetup(ctx, { slug }, id),
-      listMetrics(ctx, { slug }),
-    ]),
-  );
+  const [access, experiment, segments, history, setup, catalog, variantModels, modelVersions] =
+    await loadOrDeny(() =>
+      Promise.all([
+        requireRole(ctx, { slug }, 'viewer'),
+        getExperiment(ctx, { slug }, id),
+        listSegments(ctx, { slug }),
+        listAuditEntries(ctx, { slug }, { resourceId: id }),
+        getExperimentSetup(ctx, { slug }, id),
+        listMetrics(ctx, { slug }),
+        getVariantModels(ctx, { slug }, id),
+        listModelVersions(ctx, { slug }),
+      ]),
+    );
   const canEdit = hasRole(access.role, 'editor');
   const completed = experiment.status === 'completed';
   const running = experiment.environments.some((env) => env.status === 'running');
@@ -163,6 +168,16 @@ export default async function ExperimentPage({
         setup={setup}
         variants={experiment.variants.length}
         canEdit={canEdit && !completed}
+      />
+
+      <VariantModelsSection
+        slug={slug}
+        experimentId={id}
+        variants={experiment.variants}
+        current={variantModels}
+        versions={modelVersions}
+        canEdit={canEdit && !completed}
+        locked={running}
       />
 
       <Card title="Histórico">

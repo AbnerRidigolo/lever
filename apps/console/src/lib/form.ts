@@ -1,4 +1,10 @@
-import type { FlagType, SegmentCondition } from '@lever/schemas';
+import {
+  environmentKeySchema,
+  variantModelSchema,
+  type FlagType,
+  type SegmentCondition,
+} from '@lever/schemas';
+import { z } from 'zod';
 
 /** Text of a form field; an absent field is an empty string. */
 export function text(form: FormData, name: string): string {
@@ -162,3 +168,39 @@ export function sampleSizeFromForm(form: FormData): Record<string, unknown> {
   }
   return { ...shared, baseRate: requiredNumber(text(form, 'baseRate')) };
 }
+
+/**
+ * Variant → model versions of an experiment (003/AC-6.1). Local to the console for now (plan
+ * D7); `variantModelSchema` without the experiment key, which comes from the page.
+ */
+export const variantModelsInputSchema = z.object({
+  variants: z.array(variantModelSchema.omit({ experimentKey: true })).max(100),
+});
+export type VariantModelsInput = z.infer<typeof variantModelsInputSchema>;
+
+/**
+ * Association from a form: `twoTower:<variant>` and `ranker:<variant>` selects. A variant with
+ * both empty is not associated; with only one filled, the empty one reaches the schema and fails.
+ */
+export function variantModelsFromForm(form: FormData): unknown {
+  const variants: { variantKey: string; twoTowerVersion: string; rankerVersion: string }[] = [];
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith('twoTower:') || typeof value !== 'string') continue;
+    const variantKey = name.slice('twoTower:'.length);
+    const rankerVersion = text(form, `ranker:${variantKey}`);
+    if (value === '' && rankerVersion === '') continue;
+    variants.push({ variantKey, twoTowerVersion: value, rankerVersion });
+  }
+  return { variants };
+}
+
+/**
+ * Promotion to `production` (003/AC-3.7). `confirm` is the version label typed by the editor;
+ * the service checks it against the version (plan D4). Local to the console for now (plan D7).
+ */
+export const promoteModelInputSchema = z.object({
+  environment: environmentKeySchema,
+  confirm: z.string().max(64),
+});
+
+export const archiveModelInputSchema = z.object({ environment: environmentKeySchema });
