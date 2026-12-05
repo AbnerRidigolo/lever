@@ -6,7 +6,7 @@
 | ----------- | ----------------------------------------------------------------------------------------------------------------- |
 | Spec        | `specs/003-recomendacao/spec.md` (aprovada em 04/12/2026, Q1 a Q9 como recomendado, D = 64)                       |
 | Etapa       | `traffic-003` (seção 12, ordem 1): preferências latentes, viés de posição, eventos `reco_*`, cenário `reco-model` |
-| Status      | Rascunho, aguardando aprovação do autor (D1 a D8)                                                                 |
+| Status      | Aprovado (D1 a D8 como recomendado) e executado                                                                   |
 | Escopo      | `services/traffic` (src, test, scenarios, README, `package.json`)                                                 |
 | Depende de  | `base-003` mesclada (`recommendation.ts` em `packages/schemas`, tabela `products` e seed do catálogo)             |
 | Desbloqueia | `quality-003` (AC-6.5 de ponta a ponta, A/A de recomendação) e o treino do `ml` sobre dados com sinal (AC-2.5)    |
@@ -155,14 +155,14 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 5. Execução
 
-| Tarefa | Commit | Resultado |
-| ------ | ------ | --------- |
-| T1     | —      | —         |
-| T2     | —      | —         |
-| T3     | —      | —         |
-| T4     | —      | —         |
-| T5     | —      | —         |
-| T6     | —      | —         |
+| Tarefa | Commit    | Resultado |
+| ------ | --------- | --------- |
+| T1     | `1189c30` | Feito     |
+| T2     | `2f1460c` | Feito     |
+| T3     | `aa0bfc8` | Feito     |
+| T4     | `a6baa0b` | Feito     |
+| T5     | `2542c77` | Feito     |
+| T6     | este      | Feito     |
 
 Ajustes da revisão final num commit à parte.
 

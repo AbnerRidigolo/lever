@@ -24,6 +24,7 @@ pnpm traffic:run -- --scenario scenarios/checkout-layout-ab.json --report /tmp/a
 | `--scenario` | Arquivo do cenário, relativo a `services/traffic` (obrigatório)           |
 | `--mode`     | `sdk` (padrão) ou `store`                                                 |
 | `--report`   | Também grava o relatório nesse arquivo (o relatório sempre sai no stdout) |
+| `--phase`    | `history` ou `experiment`; obrigatório no cenário `reco-model`            |
 
 Os logs (pino) vão para o stderr; o stdout tem só o JSON do relatório. A execução termina com
 código 1 se o SDK descartar, o coletor rejeitar ou sobrar evento sem enviar (D6): perder eventos
@@ -66,6 +67,53 @@ Campos principais:
   grava os pedidos com dados fictícios fixos (`Cliente Sintético`, UF sorteada). Só o efeito na
   conversão se aplica: a receita vem dos preços do catálogo e o histórico não pode ser datado
   antes. É lento; use poucos milhares de usuários.
+
+## Cenário `reco-model` (spec 003)
+
+Usuários sintéticos com preferência latente que um modelo consegue aprender (US-7, FR-010; plano
+em `specs/003-recomendacao/plan-traffic.md`). O comportamento depende só da lista que o
+`services/recommendation` devolveu, nunca da variante (AC-7.3): o simulador nem recebe a variante.
+
+- **Preferência latente** (`src/preference.ts`): por usuário, pesos de categoria ~
+  Dirichlet(`categoryAlpha`) e uma faixa de preço centrada num ponto log-uniforme da faixa do
+  catálogo, com largura `priceSigma`. A afinidade, em [0, 1], é
+  `(wCategory · peso[categoria] + wPrice · exp(-ln(preço/centro)² / (2·priceSigma²))) / (wCategory + wPrice)`.
+- **Viés de posição**: `1 / (1 + p)^eta`, com `p` a partir de 0 (`eta = 0` desliga). Toda posição
+  exibida gera `reco_impression`; o clique tem probabilidade `baseCtr · afinidade · viés` e a
+  compra após o clique, `basePurchase · afinidade`.
+- **Catálogo**: lido da tabela `products` do projeto dono de `LEVER_API_KEY`, via `DATABASE_URL`,
+  uma vez por execução e ordenado por `productId`.
+- **Duas execuções** (o SDK não aceita timestamp retroativo, D4):
+
+```bash
+pnpm traffic:run -- --scenario scenarios/reco-model.json --phase history --report /tmp/h.json
+# treino do ml sobre o histórico, registro dos modelos e variantModels no cenário
+pnpm traffic:run -- --scenario scenarios/reco-model.json --phase experiment --report /tmp/e.json
+```
+
+`history` gera, sem chamar o serviço nem expor o experimento, `historySessions` sessões de
+navegação por usuário (`page_view`, `product_view` e, guiada pela afinidade, `add_to_cart`,
+`checkout_start` e `purchase`). `experiment` chama `getVariant('reco-model')`, pede
+`POST /v1/recommendations` para cada `slot` com probabilidade `sessionRate` (com a `modelVersion`
+de `variantModels[variante]`, quando houver; senão o serviço usa a de `production`) e simula a
+reação à lista. Respostas de fallback são tratadas como qualquer lista e contadas em
+`reco.responsesByFallback`; uma falha HTTP ou resposta inválida do serviço encerra a execução.
+O relatório traz `reco.cutoff`: o fim do histórico no relatório de `history` e o início do
+experimento no de `experiment`. Também traz o CTR esperado e a afinidade média por posição (a
+verdade simulada, não uma estimativa). Só o modo `sdk` aceita o cenário (D5).
+
+| Campo de `recommendation` | Significado                                                   |
+| ------------------------- | ------------------------------------------------------------- |
+| `preference`              | `categoryAlpha`, `priceSigma`, `wCategory`, `wPrice`          |
+| `positionBias.eta`        | Expoente do viés de posição                                   |
+| `rates`                   | `sessionRate`, `baseCtr`, `basePurchase`                      |
+| `slots`, `limit`          | Vitrines pedidas (`home`, `product_page`) e itens por lista   |
+| `historySessions`         | Sessões de navegação por usuário na fase `history`            |
+| `variantModels`           | Opcional: `modelVersion` pedida por variante (`v1`, `v2`), D6 |
+
+O cenário não aceita `effects`. Variáveis: `DATABASE_URL` (obrigatória só aqui) e
+`LEVER_RECOMMENDATION_URL` (padrão `http://localhost:4300`). Em `/metrics`,
+`lever_traffic_reco_responses_total{fallback}`.
 
 ## A/A, A/B e NFR-003
 
