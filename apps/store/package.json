@@ -12,7 +12,6 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test && pnpm run test:e2e:sdk",
-    "catalog:generate": "tsx scripts/generate-catalog.ts",
     "test:e2e:sdk": "tsx --env-file-if-exists=../../.env e2e/prepare.ts && playwright test -c playwright.sdk.config.ts"
   },
   "dependencies": {

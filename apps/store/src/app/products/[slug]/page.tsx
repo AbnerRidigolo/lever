@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 
-import { findProductBySlug } from '@/catalog/catalog';
 import { CATEGORY_LABELS } from '@/catalog/schema';
+import { getCatalog } from '@/catalog/store-catalog';
 import { AddToCartButton } from '@/components/add-to-cart-button';
 import { ProductIllustration } from '@/components/product-illustration';
 import { TrackPageView } from '@/components/track-page-view';
@@ -12,7 +12,8 @@ import { trackEvent } from '@/lever/events';
 export const dynamic = 'force-dynamic';
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
-  const product = findProductBySlug((await params).slug);
+  const [{ slug }, catalog] = await Promise.all([params, getCatalog()]);
+  const product = catalog.findBySlug(slug);
   if (product === undefined) notFound();
   trackEvent('product_view', { productId: product.id });
 

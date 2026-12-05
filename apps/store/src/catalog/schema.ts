@@ -1,9 +1,18 @@
-import { z } from 'zod';
+import {
+  PRODUCT_CATEGORIES,
+  productCategorySchema,
+  productIdSchema as sharedProductIdSchema,
+} from '@lever/schemas';
+import type { Product as CatalogRow } from '@lever/schemas';
+import type { z } from 'zod';
 
-// Store-only domain: the catalog is not a contract between packages (store plan, D11).
+import { productSlug } from './slug';
 
-export const CATEGORIES = ['casa', 'cozinha', 'escritorio', 'lazer'] as const;
-export const categorySchema = z.enum(CATEGORIES);
+// The store's view of a catalog product. The source of truth is the `products` table and its
+// contract in @lever/schemas (003, FR-001); this module maps it to what the pages render.
+
+export const CATEGORIES = PRODUCT_CATEGORIES;
+export const categorySchema = productCategorySchema;
 export type Category = z.infer<typeof categorySchema>;
 
 export const CATEGORY_LABELS: Record<Category, string> = {
@@ -13,32 +22,27 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   lazer: 'Lazer',
 };
 
-export const ILLUSTRATION_SHAPES = ['circle', 'square', 'triangle', 'diamond'] as const;
+export const productIdSchema = sharedProductIdSchema;
 
-export const productIdSchema = z.string().regex(/^prd-\d{4}$/);
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: Category;
+  priceCents: number;
+  illustration: CatalogRow['display'];
+}
 
-export const productSchema = z.object({
-  id: productIdSchema,
-  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  name: z.string().min(1).max(80),
-  description: z.string().min(1).max(400),
-  category: categorySchema,
-  priceCents: z.int().positive(),
-  illustration: z.object({
-    hue: z.int().min(0).max(359),
-    shape: z.enum(ILLUSTRATION_SHAPES),
-  }),
-});
-export type Product = z.infer<typeof productSchema>;
-
-export const catalogSchema = z.array(productSchema).superRefine((products, ctx) => {
-  for (const field of ['id', 'slug'] as const) {
-    const seen = new Set<string>();
-    products.forEach((product, index) => {
-      if (seen.has(product[field])) {
-        ctx.addIssue({ code: 'custom', message: `duplicate ${field}`, path: [index, field] });
-      }
-      seen.add(product[field]);
-    });
-  }
-});
+/** Maps a validated catalog row to the store product, with the derived slug (D1). */
+export function toStoreProduct(row: CatalogRow): Product {
+  return {
+    id: row.productId,
+    slug: productSlug(row.name, row.productId),
+    name: row.name,
+    description: row.description,
+    category: row.category,
+    priceCents: row.priceCents,
+    illustration: row.display,
+  };
+}

@@ -3,13 +3,13 @@ import { etlOrderSchema } from '@lever/schemas';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import { viewCart } from '@/server/cart';
 import { createOrder, type Contact } from '@/server/checkout';
 import { persistOrder, toEtlOrder, type PersistOrderInput } from '@/server/orders';
 
 import { USER } from './helpers';
 import { startTestDb } from './db';
+import { testCatalog } from './catalog-fixture';
 
 const contact: Contact = {
   name: 'Pessoa Fictícia',
@@ -20,14 +20,14 @@ const contact: Contact = {
 const PLACED_AT = new Date('2026-12-01T15:30:00.000Z');
 
 function input(number: string): PersistOrderInput {
-  const [first, second] = listProducts();
+  const [first, second] = testCatalog.list();
   if (first === undefined || second === undefined) throw new Error('catalog too small');
   const cart = viewCart(
     [
       { productId: first.id, quantity: 2 },
       { productId: second.id, quantity: 1 },
     ],
-    findProductById,
+    testCatalog.findById,
   );
   const order = createOrder({
     cart,

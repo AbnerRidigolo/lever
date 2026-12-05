@@ -4,7 +4,6 @@ import type { Database } from '@lever/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import type { LeverAdapter } from '@/lever/adapter';
 import { withSafety } from '@/lever/decorate';
 import { viewCart } from '@/server/cart';
@@ -14,6 +13,7 @@ import { placeOrder, type CookieWriter } from '@/server/place-order';
 
 import { startTestDb } from './db';
 import { USER, captureLogger } from './helpers';
+import { testCatalog } from './catalog-fixture';
 
 const contact: Contact = {
   name: 'Pessoa Ficticia Teste',
@@ -62,9 +62,9 @@ function cookieJar() {
 }
 
 function cartView() {
-  const [first] = listProducts();
+  const [first] = testCatalog.list();
   if (first === undefined) throw new Error('empty catalog');
-  return viewCart([{ productId: first.id, quantity: 2 }], findProductById);
+  return viewCart([{ productId: first.id, quantity: 2 }], testCatalog.findById);
 }
 
 function run(options: {

@@ -23,8 +23,8 @@ export default defineConfig({
       LEVER_ADAPTER: 'stub',
       // Only the per-browser overrides of each test apply.
       LEVER_STUB_OVERRIDES: '',
-      // Completing an order writes to store_orders (store-002 D6): a database migrated by
-      // e2e/global-setup.ts.
+      // The catalog (003, FR-001) and the orders (store-002 D6) live in Postgres: a database
+      // migrated and seeded by e2e/global-setup.ts.
       DATABASE_URL: STUB_E2E_DATABASE_URL,
       LOG_LEVEL: 'warn',
     },

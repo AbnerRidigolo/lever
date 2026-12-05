@@ -30,8 +30,11 @@ export const storeEnvSchema = z
     // Collector that receives the business events and the exposures (spec 002, store-002 D6).
     // Without it the SDK runs without `events` and the store behaves as in phase 1.
     LEVER_COLLECTOR_URL: optional(z.url()),
-    // Postgres where completed orders are stored (D6). Required where an order is placed.
+    // Postgres with the catalog (003, FR-001) and the completed orders (store-002 D6). Every
+    // page that shows products needs it, also in stub mode (store-003 D8).
     DATABASE_URL: optional(z.string().min(1)),
+    // Project whose `products` are the catalog: the seed's demo project by default.
+    STORE_PROJECT_SLUG: z.string().min(1).default('demo-store'),
     // Values forced for everyone by the stub adapter, e.g. {"flags":{"new-banner":true}}.
     LEVER_STUB_OVERRIDES: optional(stubOverridesJson),
     // Signs the fictitious account cookie (store plan, D4 and Q2).

@@ -2,11 +2,11 @@ import { eventPropertiesSchema, type EventProperties, type UserContext } from '@
 import { isValidElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import { viewCart, type CartView } from '@/server/cart';
 import type { Identity } from '@/server/user';
 
 import { USER } from './helpers';
+import { testCatalog } from './catalog-fixture';
 
 class Redirect extends Error {
   constructor(readonly to: string) {
@@ -57,6 +57,10 @@ vi.mock('next/headers', () => ({
       delete: () => undefined,
     }),
 }));
+vi.mock('@/catalog/store-catalog', async () => {
+  const { testCatalog: catalog } = await import('./catalog-fixture');
+  return { getCatalog: () => Promise.resolve(catalog) };
+});
 vi.mock('@/server/context', () => ({ getIdentity: () => Promise.resolve(mocks.identity) }));
 vi.mock('@/lever/index', () => ({
   getLever: () =>
@@ -119,9 +123,9 @@ async function settle(): Promise<void> {
 
 /** Runs one visit of every store call site, as the current identity. */
 async function visitStore(): Promise<void> {
-  const [product] = listProducts();
+  const [product] = testCatalog.list();
   if (product === undefined) throw new Error('empty catalog');
-  mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], findProductById);
+  mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], testCatalog.findById);
 
   TrackPageView({ path: '/' });
   await ProductPage({ params: Promise.resolve({ slug: product.slug }) });
@@ -175,9 +179,9 @@ describe('store events (store-002 T4)', () => {
 
   it('002/AC-10.1: checkout_start is tracked only on the first render of the checkout', async () => {
     mocks.identity = { user: USER, source: 'anonymous' };
-    const [product] = listProducts();
+    const [product] = testCatalog.list();
     if (product === undefined) throw new Error('empty catalog');
-    mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], findProductById);
+    mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], testCatalog.findById);
 
     mocks.searchParams = { step: '2' };
     await CheckoutPage({ searchParams: Promise.resolve(mocks.searchParams) });
@@ -191,9 +195,9 @@ describe('store events (store-002 T4)', () => {
 
   it('002/AC-10.1: the product and checkout pages render TrackPageView with their route', async () => {
     mocks.identity = { user: USER, source: 'anonymous' };
-    const [product] = listProducts();
+    const [product] = testCatalog.list();
     if (product === undefined) throw new Error('empty catalog');
-    mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], findProductById);
+    mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], testCatalog.findById);
 
     expect(
       pageViewPaths(await ProductPage({ params: Promise.resolve({ slug: product.slug }) })),

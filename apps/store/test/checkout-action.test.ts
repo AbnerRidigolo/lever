@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import { viewCart } from '@/server/cart';
 
 import { USER } from './helpers';
+import { testCatalog } from './catalog-fixture';
 
 class Redirect extends Error {
   constructor(readonly to: string) {
@@ -85,9 +85,9 @@ beforeEach(() => {
   mocks.cookieWrites.length = 0;
   mocks.lines.length = 0;
   mocks.storeDb.mockReset();
-  const [product] = listProducts();
+  const [product] = testCatalog.list();
   if (product === undefined) throw new Error('empty catalog');
-  mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], findProductById);
+  mocks.cart = viewCart([{ productId: product.id, quantity: 1 }], testCatalog.findById);
 });
 
 describe('placeOrderAction (store-002 T3)', () => {

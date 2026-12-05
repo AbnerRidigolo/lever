@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import {
   addToCart,
   MAX_CART_LINES,
@@ -12,8 +11,9 @@ import {
   viewCart,
   type Cart,
 } from '@/server/cart';
+import { testCatalog } from './catalog-fixture';
 
-const [first, second] = listProducts();
+const [first, second] = testCatalog.list();
 if (first === undefined || second === undefined) throw new Error('empty catalog');
 
 describe('AC-8.1: cart', () => {
@@ -61,7 +61,7 @@ describe('AC-8.1: cart', () => {
         { productId: second.id, quantity: 1 },
         { productId: 'prd-9999', quantity: 1 },
       ],
-      findProductById,
+      testCatalog.findById,
     );
     expect(view.lines).toHaveLength(2);
     expect(view.itemCount).toBe(3);
