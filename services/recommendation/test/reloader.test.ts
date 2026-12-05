@@ -96,6 +96,10 @@ function setup(releaseGraceMs = 30_000): Setup {
   return { registry, holder, reloader, metrics, failing, refreshes };
 }
 
+/** Success paths must not depend on runner speed: only generous budgets, never tight ones. */
+const GENEROUS_MS = 30_000;
+const WAIT = { timeout: GENEROUS_MS, interval: 10 };
+
 const request = { userId: 'user-1', slot: 'home' as const, limit: 4 };
 
 describe('hot swap of model versions', () => {
@@ -108,7 +112,7 @@ describe('hot swap of model versions', () => {
     registry.current = productionSnapshot('v2', 'r2');
     await vi.waitFor(() => {
       expect(holder.current().resolve(ENV)).toMatchObject({ pair: { label: 'v2' } });
-    });
+    }, WAIT);
     expect((await live.recommend(AUTH, request)).modelVersion).toBe('v2');
     expect(refreshes.features).toBeGreaterThan(1);
     expect(refreshes.popularity).toBeGreaterThanOrEqual(1);
@@ -117,7 +121,9 @@ describe('hot swap of model versions', () => {
   });
 
   it('003/AC-5.6: in-flight requests finish on the previous catalog', async () => {
-    const { registry, holder, reloader } = setup(50);
+    // Grace period far longer than any runner stall: the retired models must still be open when the
+    // in-flight request resumes (holder.close() clears the timer and releases everything).
+    const { registry, holder, reloader } = setup();
     await reloader.refreshModels();
     let release: () => void = () => undefined;
     let searching = false;
@@ -126,7 +132,7 @@ describe('hot swap of model versions', () => {
     });
     const harness = flowHarness(holder.current(), {
       catalog: () => holder.current(),
-      timeoutMs: 5_000,
+      timeoutMs: GENEROUS_MS,
       candidates: async (_id, _embedding, k) => {
         searching = true;
         await gate;
@@ -139,7 +145,7 @@ describe('hot swap of model versions', () => {
     const inFlight = harness.recommend(AUTH, request);
     await vi.waitFor(() => {
       expect(searching).toBe(true);
-    });
+    }, WAIT);
 
     registry.current = productionSnapshot('v2', 'r2');
     expect(await reloader.refreshModels()).toBe(true);

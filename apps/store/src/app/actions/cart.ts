@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 
-import { findProductById } from '@/catalog/catalog';
+import { getCatalog } from '@/catalog/store-catalog';
 import { productIdSchema } from '@/catalog/schema';
 import { trackEvent } from '@/lever/events';
 import { addToCart, MAX_QUANTITY, removeFromCart, setQuantity } from '@/server/cart';
@@ -34,7 +34,7 @@ export async function addToCartAction(
   formData: FormData,
 ): Promise<AddToCartState> {
   const input = addInputSchema.safeParse(fields(formData));
-  if (!input.success || findProductById(input.data.productId) === undefined) {
+  if (!input.success || (await getCatalog()).findById(input.data.productId) === undefined) {
     logger.warn('invalid add to cart request');
     return { status: 'invalid' };
   }

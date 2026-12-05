@@ -9,6 +9,8 @@ import {
   eventBatchSchema,
   eventNameSchema,
   eventPropertiesSchema,
+  purchasePropertiesSchema,
+  trackEventSchema,
 } from './events.js';
 import { exposureEventSchema } from './exposure.js';
 
@@ -123,5 +125,42 @@ describe('event contracts', () => {
       false,
     );
     expect(bronzeEventRecordSchema.safeParse({ ...record, apiKeyId: 'key' }).success).toBe(false);
+  });
+});
+
+describe('purchase productIds (003/Q10)', () => {
+  const purchase = {
+    orderId: 'LV-ABCD1234',
+    revenueCents: 12_990,
+    itemCount: 3,
+    layout: 'one-page',
+  };
+
+  it('003/Q10: purchase properties accept productIds as a list of product ids', () => {
+    const properties = { ...purchase, productIds: ['prd-0001', 'prd-0002'] };
+    expect(purchasePropertiesSchema.parse(properties)).toEqual(properties);
+    expect(eventPropertiesSchema.safeParse(properties).success).toBe(true);
+    expect(trackEventSchema.safeParse({ ...validTrack, properties }).success).toBe(true);
+    expect(purchasePropertiesSchema.safeParse({ ...purchase, productIds: ['x'] }).success).toBe(
+      false,
+    );
+  });
+
+  it('003/Q10: arrays of numbers or nested objects are still rejected', () => {
+    for (const value of [[1, 2], [{ a: 'b' }], [['prd-0001']], ['ok', 3]]) {
+      expect(eventPropertiesSchema.safeParse({ productIds: value }).success).toBe(false);
+    }
+    expect(
+      eventPropertiesSchema.safeParse({ ids: Array.from({ length: 101 }, () => 'a') }).success,
+    ).toBe(false);
+    expect(eventPropertiesSchema.safeParse({ ids: ['a'.repeat(65)] }).success).toBe(false);
+    expect(
+      eventPropertiesSchema.safeParse({ ids: Array.from({ length: 100 }, () => 'a') }).success,
+    ).toBe(true);
+  });
+
+  it('003/Q10: a purchase without productIds stays valid', () => {
+    expect(purchasePropertiesSchema.safeParse(purchase).success).toBe(true);
+    expect(eventPropertiesSchema.safeParse(purchase).success).toBe(true);
   });
 });

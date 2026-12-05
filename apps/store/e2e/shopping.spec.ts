@@ -9,7 +9,9 @@ test('AC-8.1: storefront → product → cart → fictitious checkout → confir
   await expect(page.getByTestId('product-card')).toHaveCount(24);
 
   await page.getByRole('link', { name: 'Cozinha', exact: true }).click();
-  await expect(page.getByTestId('product-card')).toHaveCount(6);
+  // ~500 products per category since 003 (FR-001): the grid shows the first 24.
+  await expect(page.getByTestId('product-card')).toHaveCount(24);
+  await expect(page.getByTestId('product-card').first()).toContainText('Cozinha');
 
   await page.goto('/');
   await page.getByTestId('product-card').filter({ hasText: FIRST_PRODUCT.name }).click();

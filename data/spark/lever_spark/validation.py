@@ -7,7 +7,8 @@ The rules mirror ``collectorEventSchema`` in ``@lever/schemas`` (Zod):
   (ISO datetime with ``Z`` or an offset, seconds required), ``sdk`` (``name == "@lever/sdk"``,
   ``version`` string 1..32);
 - track: ``name`` snake_case 1..64; ``properties`` optional, else an object with at most 32 keys
-  (1..64 chars each) whose values are strings (max 1024), finite numbers or booleans;
+  (1..64 chars each) whose values are strings (max 1024), finite numbers, booleans or lists of at
+  most 100 strings of at most 64 chars (003/Q10, ``purchase.productIds``);
 - exposure: ``experimentKey`` / ``variantKey`` kebab-case 1..64, ``configVersion`` safe integer >= 1.
 
 Lengths are counted in Unicode code points, as Zod 4 does. Numbers are compared as doubles, as
@@ -39,6 +40,8 @@ RESOURCE_KEY_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*\z"
 
 MAX_PROPERTIES = 32
 MAX_PROPERTY_STRING = 1024
+MAX_PROPERTY_ARRAY = 100
+MAX_PROPERTY_ARRAY_ITEM = 64
 MAX_SAFE_INTEGER = 9007199254740991
 NUMBER_TYPES = ("BIGINT", "DOUBLE")  # plus DECIMAL(p,s)
 
@@ -104,7 +107,10 @@ def _track_rules() -> list[tuple[Column, str]]:
         (is_object & (F.size(entries) > MAX_PROPERTIES), f"properties: at most {MAX_PROPERTIES} properties"),
         (
             is_object & F.exists(entries, _entry_invalid),
-            "properties: keys must be 1..64 chars and values strings (max 1024), finite numbers or booleans",
+            (
+                "properties: keys must be 1..64 chars and values strings (max 1024), finite numbers,"
+                " booleans or lists of strings"
+            ),
         ),
     ]
 
@@ -114,10 +120,21 @@ def _entry_invalid(e: Column) -> Column:
     key_len = F.length(e["key"])
     str_len = F.length(F.try_variant_get(e["value"], "$", "string"))
     finite = F.abs(F.try_variant_get(e["value"], "$", "double")) <= F.lit(1.7976931348623157e308)
+    items = F.try_variant_get(e["value"], "$", "array<variant>")
+    string_list = (
+        t.startswith("ARRAY")
+        & (F.size(items) <= MAX_PROPERTY_ARRAY)
+        & F.forall(
+            items,
+            lambda i: (F.schema_of_variant(i) == "STRING")
+            & (F.length(F.try_variant_get(i, "$", "string")) <= MAX_PROPERTY_ARRAY_ITEM),
+        )
+    )
     ok_value = (
         ((t == "STRING") & (str_len <= MAX_PROPERTY_STRING))
         | (t == "BOOLEAN")
         | (_is_number_type(t) & F.coalesce(finite, F.lit(False)))
+        | string_list
     )
     return (key_len < 1) | (key_len > 64) | ~F.coalesce(ok_value, F.lit(False))
 

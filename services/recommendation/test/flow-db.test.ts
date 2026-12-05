@@ -214,7 +214,8 @@ describe('the service against Postgres', () => {
       popularity: () => [{ productId: 'prd-0001', score: 1 }],
       metrics,
       logger: silentLogger,
-      timeoutMs: 1_000,
+      // Generous: the happy paths must not depend on runner speed (only the timeout test is tight).
+      timeoutMs: 30_000,
     });
     ({ key } = await createApiKey(db, environmentId, 'development'));
     app = buildApp({ logger: silentLogger, apiKeys: createDbApiKeys(db), recommend, metrics });

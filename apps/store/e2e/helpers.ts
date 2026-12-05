@@ -2,8 +2,12 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 import { STORE_URL } from './env';
 
-/** First product of the versioned catalog (src/catalog/products.json). */
-export const FIRST_PRODUCT = { id: 'prd-0001', slug: 'cesto-cerrado', name: 'Cesto Cerrado' };
+/** First product of the seeded catalog; the slug is name + product number (store-003 D1). */
+export const FIRST_PRODUCT = {
+  id: 'prd-0001',
+  slug: 'cesto-cerrado-0001',
+  name: 'Cesto Cerrado',
+};
 
 /** Cookie values are URI-encoded, as Next.js writes and reads them. */
 async function setCookie(context: BrowserContext, name: string, value: unknown): Promise<void> {

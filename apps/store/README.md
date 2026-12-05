@@ -16,7 +16,8 @@ Variáveis (no `.env` da raiz, com valores fictícios no `.env.example`):
 - `LEVER_DECISION_URL` e `LEVER_API_KEY`: para o SDK (a key é obrigatória com `sdk`). A key é de `development`, porque o `checkout-layout` só roda lá no seed. Ela é criada no console ou com `pnpm --filter @lever/decision api-key:create -- --env development --name store`.
 - `LEVER_COLLECTOR_URL` (opcional): coletor que recebe os eventos de negócio e as exposições (spec 002). Sem ela, o SDK roda sem a opção `events` e a loja se comporta como na fase 1.
 - `NEXT_MANUAL_SIG_HANDLE=1`: obrigatória para o `SIGTERM` esvaziar a fila de eventos (veja "Encerramento"). O script `start` já a define; quem sobe a loja por outro caminho (`pnpm dev`, contêiner, infra) deve defini-la. Só `1` e `true` valem.
-- `DATABASE_URL`: Postgres onde os pedidos concluídos são gravados (`store_orders`). Obrigatória para concluir um pedido, também com o stub; sem ela, o checkout mostra o erro e o carrinho fica intacto.
+- `DATABASE_URL`: Postgres com o catálogo (`products`, spec 003) e os pedidos concluídos (`store_orders`). Obrigatória também com o stub (store-003 D8): rode `pnpm db:migrate` e `pnpm db:seed` antes.
+- `STORE_PROJECT_SLUG`: projeto cujo catálogo a loja exibe (padrão `demo-store`, o do seed).
 - `LEVER_STUB_OVERRIDES`: valores que o stub serve para todos, como `{"flags":{"new-banner":true}}`.
 
 ## Como funciona
@@ -27,7 +28,7 @@ Variáveis (no `.env` da raiz, com valores fictícios no `.env.example`):
 - **Stub:** sem rede e sem hash. Serve o padrão da flag e o controle do experimento, salvo sobrescritas da variável `LEVER_STUB_OVERRIDES` ou do Painel do Lever (cookie deste navegador).
 - **Sem piscar:** toda página é dinâmica e avaliada no servidor. Só a versão certa do banner e do checkout chega ao HTML.
 - **Painel do Lever** (rodapé): id em uso, `country`, `device`, valor de `new-banner`, persona de demonstração e sobrescritas do stub. A variante do checkout aparece só na página de checkout, para não gerar exposição de quem não chegou lá.
-- **Catálogo:** 24 produtos fictícios em `src/catalog/products.json`, gerados por `pnpm --filter @lever/store catalog:generate` com semente fixa.
+- **Catálogo:** lido da tabela `products` do projeto demo (~2.000 produtos fictícios do seed, spec 003, FR-001), com cache por processo; a home mostra os 24 primeiros. O `slug` da URL é derivado do nome e do número do `productId` (ex.: `cesto-cerrado-0001`). `src/catalog/products.json` ficou só como fixture de leitura do teste do seed em `packages/db`.
 - **Observabilidade:** `/metrics` com `lever_sdk_evaluations_total`, `lever_sdk_evaluation_errors_total`, `lever_sdk_config_age_seconds` e `lever_sdk_config_version`, além das métricas do Node e das de eventos e pedidos (veja abaixo). Traces por OTLP quando `OTEL_EXPORTER_OTLP_ENDPOINT` estiver definido.
 
 ## Eventos, pedidos e métricas (spec 002)

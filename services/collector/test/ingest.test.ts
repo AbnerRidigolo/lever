@@ -103,4 +103,22 @@ describe('ingestBatch', () => {
     expect(() => ingestBatch({ events: [] }, auth, NOW)).toThrow();
     expect(() => ingestBatch(null, auth, NOW)).toThrow();
   });
+
+  it('003/Q10: a purchase with productIds reaches the bronze with the list intact', () => {
+    const properties = {
+      orderId: 'LV-ABCD1234',
+      revenueCents: 12_990,
+      itemCount: 3,
+      layout: 'one-page',
+      productIds: ['prd-0001', 'prd-0002'],
+    };
+    const { records, rejected } = ingestBatch(
+      { events: [trackEvent({ properties }), trackEvent({ properties: { ids: [1, 2] } })] },
+      auth,
+      NOW,
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]?.event).toMatchObject({ properties });
+    expect(rejected.map((r) => [r.index, r.code])).toEqual([[1, 'invalid_event']]);
+  });
 });

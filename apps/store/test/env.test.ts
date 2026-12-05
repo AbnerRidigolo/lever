@@ -56,4 +56,22 @@ describe('store env', () => {
       parseEnv(storeEnvSchema, { STORE_SESSION_SECRET: SECRET, LEVER_ADAPTER: 'remote' }),
     ).toThrow(EnvValidationError);
   });
+
+  it('003/AC-6.6: the recommendation url is optional and the timeout defaults to 150 ms', () => {
+    const base = { STORE_SESSION_SECRET: SECRET, LEVER_ADAPTER: 'stub' };
+    const bare = parseEnv(storeEnvSchema, base);
+    expect(bare.LEVER_RECOMMENDATION_URL).toBeUndefined();
+    expect(bare.RECOMMENDATION_TIMEOUT_MS).toBe(150);
+    expect(bare.STORE_PROJECT_SLUG).toBe('demo-store');
+    const set = parseEnv(storeEnvSchema, {
+      ...base,
+      LEVER_RECOMMENDATION_URL: 'http://localhost:4300',
+      RECOMMENDATION_TIMEOUT_MS: '400',
+    });
+    expect(set.LEVER_RECOMMENDATION_URL).toBe('http://localhost:4300');
+    expect(set.RECOMMENDATION_TIMEOUT_MS).toBe(400);
+    expect(() => parseEnv(storeEnvSchema, { ...base, RECOMMENDATION_TIMEOUT_MS: '0' })).toThrow(
+      EnvValidationError,
+    );
+  });
 });
