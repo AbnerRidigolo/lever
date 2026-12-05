@@ -1,6 +1,7 @@
 /**
- * `pipeline:run` (D9): audit_log extraction, orders ETL, load_bronze, build_silver, dbt build and,
- * once `services/analysis` exists, the analysis. Exits with the code of the first failed step.
+ * `pipeline:run` (D9): audit_log extraction, orders ETL, load_bronze, build_silver, dbt build, the
+ * online feature load (spec 003, FR-011) and, once `services/analysis` exists, the analysis.
+ * Exits with the code of the first failed step.
  */
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +10,7 @@ import pino from 'pino';
 
 import { extractAuditLog } from './audit-extract.js';
 import { loadPipelineEnv } from './env.js';
+import { syncOnlineFeatures } from './features-sync.js';
 import { handleOrdersBatch } from './orders-etl.js';
 import { dbtBuildArgs, dockerStep, drain, runPipeline, sparkJobArgs } from './run.js';
 import { createLakeClient } from './s3.js';
@@ -79,6 +81,13 @@ try {
       'load-bronze': dockerStep(sparkJobArgs('load_bronze'), REPO_ROOT),
       'build-silver': dockerStep(sparkJobArgs('build_silver'), REPO_ROOT),
       'dbt-build': dockerStep(dbtBuildArgs(), REPO_ROOT),
+      'features-sync': () =>
+        syncOnlineFeatures({
+          db,
+          trino: { url: env.TRINO_URL, user: env.TRINO_USER },
+          batchSize: env.FEATURES_SYNC_BATCH_SIZE,
+          logger,
+        }),
       analysis: () => {
         // FR-012: the analysis job belongs to services/analysis (another worktree); this step is
         // a stub until it is wired, whether or not that package exists.
