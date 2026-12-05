@@ -1,0 +1,28 @@
+{
+  "seed": 3003,
+  "users": 5000,
+  "experimentKey": "reco-model",
+  "environment": "development",
+  "rate": {
+    "concurrency": 1
+  },
+  "recommendation": {
+    "preference": {
+      "categoryAlpha": 0.3,
+      "priceSigma": 0.5,
+      "wCategory": 0.6,
+      "wPrice": 0.4
+    },
+    "positionBias": {
+      "eta": 1
+    },
+    "rates": {
+      "sessionRate": 0.8,
+      "baseCtr": 0.35,
+      "basePurchase": 0.15
+    },
+    "slots": ["home", "product_page"],
+    "limit": 8,
+    "historySessions": 5
+  }
+}

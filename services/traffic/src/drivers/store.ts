@@ -1,7 +1,7 @@
 import { BRAZILIAN_STATES } from '@lever/schemas';
 
 import { bernoulli, createRng, deriveSeed, uniformInt, type Rng } from '../random.js';
-import { applyLift, type TrafficScenario } from '../scenario.js';
+import { applyLift, type CheckoutScenario } from '../scenario.js';
 import type { DriverResult } from './sdk.js';
 import { Browser, findForm, type FetchLike } from './http.js';
 
@@ -66,7 +66,7 @@ async function placeMultiStep(browser: Browser, rng: Rng, valid: boolean): Promi
  * catalog prices and history cannot be backdated here, so only the conversion effect applies.
  */
 export async function runStoreDriver(
-  scenario: TrafficScenario,
+  scenario: CheckoutScenario,
   storeUrl: string,
   options: StoreDriverOptions = {},
 ): Promise<StoreDriverResult> {

@@ -1,7 +1,7 @@
 import type { EventProperties, UserContext } from '@lever/schemas';
 
 import { bernoulli, lognormal, standardNormal, uniformInt, type Rng } from './random.js';
-import { applyLift, type TrafficScenario } from './scenario.js';
+import { applyLift, type CheckoutScenario, type TrafficScenario } from './scenario.js';
 
 /** Product ids of the store catalog (`apps/store/src/catalog/products.json`, 24 products). */
 export const STORE_PRODUCT_COUNT = 24;
@@ -29,7 +29,10 @@ export interface SimulatedUser {
 }
 
 /** Synthetic id `syn_<seed>_<n>`, and only the scenario's attributes: no personal data. */
-export function createSyntheticUser(scenario: TrafficScenario, index: number): UserContext {
+export function createSyntheticUser(
+  scenario: Pick<TrafficScenario, 'seed' | 'attributes'>,
+  index: number,
+): UserContext {
   return {
     id: `syn_${String(scenario.seed)}_${String(index)}`,
     attributes: { ...scenario.attributes },
@@ -40,7 +43,7 @@ function productId(rng: Rng): string {
   return `prd-${String(uniformInt(rng, 1, STORE_PRODUCT_COUNT)).padStart(4, '0')}`;
 }
 
-function orderId(rng: Rng): string {
+export function orderId(rng: Rng): string {
   let suffix = '';
   for (let i = 0; i < 8; i++) suffix += ORDER_ALPHABET.charAt(uniformInt(rng, 0, 31));
   return `LV-${suffix}`;
@@ -68,7 +71,7 @@ function purchaseStep(rng: Rng, revenueCents: number, quantity: number, layout: 
  * revenue drawn from the baseline distribution, through a latent normal shared with the
  * in-experiment revenue. The same draws happen whatever the variant.
  */
-export function simulateHistory(scenario: TrafficScenario, rng: Rng): UserHistory {
+export function simulateHistory(scenario: CheckoutScenario, rng: Rng): UserHistory {
   const latent = standardNormal(rng);
   if (!scenario.history.enabled) return { steps: [], latent };
   const purchased = bernoulli(rng, scenario.baseline.conversionRate);
@@ -84,7 +87,7 @@ export function simulateHistory(scenario: TrafficScenario, rng: Rng): UserHistor
  * divided by the share that reaches the checkout.
  */
 export function simulateFunnel(
-  scenario: TrafficScenario,
+  scenario: CheckoutScenario,
   rng: Rng,
   variantKey: string,
   history: UserHistory,
@@ -118,7 +121,7 @@ export function simulateFunnel(
 
 /** History and funnel of one user; pure, no network (plan-traffic, T2). */
 export function simulateUser(
-  scenario: TrafficScenario,
+  scenario: CheckoutScenario,
   rng: Rng,
   variantKey: string,
 ): SimulatedUser {

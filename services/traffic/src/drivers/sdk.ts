@@ -1,7 +1,7 @@
 import type { LeverClient, LeverEventMetrics } from '@lever/sdk';
 
 import { createRng, deriveSeed } from '../random.js';
-import type { TrafficScenario } from '../scenario.js';
+import type { CheckoutScenario } from '../scenario.js';
 import {
   createSyntheticUser,
   simulateFunnel,
@@ -38,12 +38,12 @@ export class TrafficRunError extends Error {
 
 export const DEFAULT_FLUSH_EVERY_USERS = 1000;
 
-const realSleep = (ms: number): Promise<void> =>
+export const realSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 
-function assertNoLoss(events: LeverEventMetrics | null, final: boolean): void {
+export function assertNoLoss(events: LeverEventMetrics | null, final: boolean): void {
   if (events === null) throw new TrafficRunError('the sdk client has no events option');
   if (events.dropped > 0 || events.rejected > 0) {
     throw new TrafficRunError(
@@ -61,7 +61,7 @@ function assertNoLoss(events: LeverEventMetrics | null, final: boolean): void {
  * Users without a variant send nothing after `getVariant`. Closes the client in every case.
  */
 export async function runSdkDriver(
-  scenario: TrafficScenario,
+  scenario: CheckoutScenario,
   client: DriverClient,
   options: SdkDriverOptions = {},
 ): Promise<DriverResult> {

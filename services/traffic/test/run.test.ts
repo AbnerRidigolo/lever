@@ -9,13 +9,13 @@ import { TrafficRunError } from '../src/drivers/sdk.js';
 import { loadTrafficEnv } from '../src/env.js';
 import { createTrafficMetrics, startMetricsServer } from '../src/metrics.js';
 import { parseCliArgs, runTraffic, writeReport, type RunDeps } from '../src/run.js';
-import { parseScenario } from '../src/scenario.js';
+import { parseCheckoutScenario } from '../src/scenario.js';
 import { FakeLeverClient } from './fake-client.js';
 import { scenarioInput } from './fixtures.js';
 
 const logger = pino({ level: 'silent' });
 const env = loadTrafficEnv({ LEVER_API_KEY: 'lvr_dev_test' });
-const scenario = parseScenario(scenarioInput({ users: 100 }));
+const scenario = parseCheckoutScenario(scenarioInput({ users: 100 }));
 const alternate = (user: { id: string }): string =>
   Number(user.id.split('_')[2]) % 2 === 0 ? 'one-page' : 'multi-step';
 

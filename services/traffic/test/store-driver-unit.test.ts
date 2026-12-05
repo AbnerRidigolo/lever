@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FetchLike } from '../src/drivers/http.js';
 import { runStoreDriver, SYNTHETIC_CONTACT } from '../src/drivers/store.js';
-import { parseScenario } from '../src/scenario.js';
+import { parseCheckoutScenario } from '../src/scenario.js';
 import { scenarioInput } from './fixtures.js';
 
 // Store driver logic against HTML fixture strings and a fake fetch: no built store, no Docker
@@ -104,8 +104,8 @@ function scenarioWith(
   baseline: Partial<typeof FUNNEL> = {},
   extra: Record<string, unknown> = {},
   users = 5,
-): ReturnType<typeof parseScenario> {
-  return parseScenario(
+): ReturnType<typeof parseCheckoutScenario> {
+  return parseCheckoutScenario(
     scenarioInput({ users, seed: 7, baseline: { ...FUNNEL, ...baseline }, effects: {}, ...extra }),
   );
 }

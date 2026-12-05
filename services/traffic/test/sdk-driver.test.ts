@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { runSdkDriver, TrafficRunError } from '../src/drivers/sdk.js';
 import { buildReport, trafficReportSchema } from '../src/report.js';
-import { parseScenario } from '../src/scenario.js';
+import { parseCheckoutScenario } from '../src/scenario.js';
 import { FakeLeverClient } from './fake-client.js';
 import { scenarioInput } from './fixtures.js';
 
-const scenario = parseScenario(scenarioInput({ users: 400 }));
+const scenario = parseCheckoutScenario(scenarioInput({ users: 400 }));
 const alternate = (user: { id: string }): string =>
   Number(user.id.split('_')[2]) % 2 === 0 ? 'one-page' : 'multi-step';
 
@@ -83,7 +83,7 @@ describe('runSdkDriver', () => {
   });
 
   it('paces users when a rate is configured', async () => {
-    const paced = parseScenario(scenarioInput({ users: 30, rate: { usersPerSecond: 10 } }));
+    const paced = parseCheckoutScenario(scenarioInput({ users: 30, rate: { usersPerSecond: 10 } }));
     const sleeps: number[] = [];
     let clock = 0;
     await runSdkDriver(paced, new FakeLeverClient(alternate), {
