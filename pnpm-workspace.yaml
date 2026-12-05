@@ -13,6 +13,7 @@ minimumReleaseAge: 20160
 allowBuilds:
   cpu-features: false
   esbuild: false
+  onnxruntime-node: false
   protobufjs: false
   ssh2: false
   unrs-resolver: false
