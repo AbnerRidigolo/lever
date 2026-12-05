@@ -66,6 +66,7 @@ const RAW_CASES: readonly RawCase[] = [
     name: 'track: list of strings property (003/Q10)',
     eventJson: withTrack({ properties: { productIds: ['prd-0001', 'prd-0002'] } }),
   },
+  // The general schema allows empty lists on purpose; purchasePropertiesSchema requires >= 1.
   { name: 'track: empty list property', eventJson: withTrack({ properties: { productIds: [] } }) },
   {
     name: 'track: list of 100 strings of 64 chars',

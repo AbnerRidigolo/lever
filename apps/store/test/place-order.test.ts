@@ -1,5 +1,9 @@
 import { createDb, storeOrders } from '@lever/db';
-import { eventPropertiesSchema, type EventProperties } from '@lever/schemas';
+import {
+  eventPropertiesSchema,
+  purchasePropertiesSchema,
+  type EventProperties,
+} from '@lever/schemas';
 import type { Database } from '@lever/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -236,5 +240,11 @@ describe('placeOrder (store-002 T3)', () => {
     expect(properties.productIds).toEqual(['prd-0019', 'prd-0001']);
     expect(eventPropertiesSchema.safeParse(properties).success).toBe(true);
     expect(properties).toMatchObject({ orderId: 'LV-QQQQQQQ3', itemCount: 6 });
+  });
+
+  it('003/Q10: an empty productIds list on a purchase is rejected', () => {
+    const base = { orderId: 'LV-EEEEEEE3', revenueCents: 100, itemCount: 1, layout: 'one-page' };
+    expect(purchasePropertiesSchema.safeParse({ ...base, productIds: [] }).success).toBe(false);
+    expect(purchasePropertiesSchema.safeParse(base).success).toBe(true);
   });
 });

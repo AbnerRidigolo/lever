@@ -154,15 +154,28 @@ Cada tarefa vira um commit em Conventional Commits.
 
 ## 5. Execução
 
-| Tarefa | Commit | Resultado |
-| ------ | ------ | --------- |
-| T1     | —      | —         |
-| T2     | —      | —         |
-| T3     | —      | —         |
-| T4     | —      | —         |
-| T5     | —      | —         |
-| T6     | —      | —         |
-| T7     | —      | —         |
+| Tarefa | Commit  | Resultado                                                         |
+| ------ | ------- | ----------------------------------------------------------------- |
+| T1     | 4b7ea6a | `purchasePropertiesSchema` e listas de strings em propriedades    |
+| T2     | b1a109a | Catálogo do Postgres, `slug` derivado; seed no E2E stub (D8)      |
+| T3     | 49d34b4 | Variante → `modelVersion` com cache                               |
+| T4     | 0053fb5 | Cliente com tempo limite, cache de popularidade, métricas e span  |
+| T5     | 0af227b | Vitrine, `reco_impression` e rota de clique                       |
+| T6     | a726d51 | `productIds` no `purchase`; `stg_reco_events` e seeds golden      |
+| T7     | 15ccbc5 | E2E da vitrine com serviço falso                                  |
+| extra  | 0513a83 | Validação da silver (Spark) e contratos aceitam listas de strings |
+
+### Interpretações
+
+- `STORE_PROJECT_SLUG` (padrão `demo-store`) escolhe o projeto do catálogo e da associação.
+- "Fora de `running`" (D3) usa `experiments.status` (geral); a associação não tem status por ambiente.
+- A home mostra os 24 primeiros produtos (também por categoria).
+- Motivos extras de omissão: `disabled` (sem `LEVER_RECOMMENDATION_URL`) e `empty` (nenhum produto do catálogo).
+- A lista de popularidade em cache substitui qualquer falha, não só o tempo limite; o motivo é sempre logado.
+- Cards da vitrine são `<a>` simples: o prefetch do `Link` contaria cliques falsos.
+- Nova dependência `@opentelemetry/api` na loja.
+- Arquivos fora do escopo tocados: `data/spark/lever_spark/validation.py`, `data/contracts/event-cases.json`, `services/pipeline/scripts/gen-event-cases.ts` (sem eles a silver descartaria compras com `productIds`) e `services/traffic/test/store-driver.test.ts` (seed).
+- Pendência: `apps/store/src/catalog/products.json` ficou só porque `packages/db/test/catalog-seed.test.ts` o lê; removê-lo é tarefa de `packages/db`.
 
 ## 6. Perguntas para o autor
 
