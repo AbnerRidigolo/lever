@@ -5,6 +5,8 @@ import type { RankedList } from './ranking.js';
 export interface PopularityInput {
   environmentId: string;
   now: Date;
+  /** Maximum number of items (1..20), the request's `limit`. */
+  limit: number;
   db: Database;
 }
 

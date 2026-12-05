@@ -124,6 +124,14 @@ describe('recommendation flow', () => {
       expect(JSON.stringify(lines)).not.toContain('user-1');
     });
 
+    it('a popularity list longer than the limit is an error: empty list, not cut', async () => {
+      const { logger, lines } = captureLogger();
+      const harness = flowHarness(catalog, { logger, popularity: () => POPULAR }, null);
+      const response = await harness.recommend(AUTH, request);
+      expect(response).toMatchObject({ fallback: 'cold_start', items: [] });
+      expect(lines.some((line) => line.limit === 8 && line.items === 30)).toBe(true);
+    });
+
     it('a ranking longer than the limit is a model error', async () => {
       const harness = flowHarness(catalog, {
         rank: (input) =>

@@ -31,7 +31,7 @@ export interface RecommendDeps {
   candidates: CandidateSearch;
   purchases: PurchaseLookup;
   rank: RankFn;
-  popularity: (environmentId: string) => RankedList;
+  popularity: (environmentId: string, limit: number) => RankedList;
   metrics: Pick<Metrics, 'stageDuration' | 'fallbacks' | 'featureAge' | 'scores'>;
   logger: FastifyBaseLogger;
   /** Budget of the model path (plan D8). */
@@ -116,13 +116,12 @@ export function createRecommender(deps: RecommendDeps) {
     list: RankedList,
     modelVersion: string,
     fallback: RecoFallback | null,
-    limit: number,
   ): RecommendationResponse {
     return {
       recommendationId: randomUUID(),
       modelVersion,
       fallback,
-      items: list.slice(0, limit).map((item, index) => ({
+      items: list.map((item, index) => ({
         productId: item.productId,
         score: item.score,
         position: index + 1,
@@ -138,8 +137,17 @@ export function createRecommender(deps: RecommendDeps) {
     cause: FallbackCause,
   ): RecommendationResponse {
     deps.metrics.fallbacks.inc({ reason, cause });
-    // The popularity list is cut to the limit; its order is the author's (popularity.ts).
-    return respond(deps.popularity(environmentId), modelVersion, reason, request.limit);
+    // The list, its order and its cut are the author's (popularity.ts); one longer than the limit
+    // is an error, answered with an empty list rather than cut here.
+    const list = deps.popularity(environmentId, request.limit);
+    if (list.length > request.limit) {
+      deps.logger.error(
+        { environmentId, items: list.length, limit: request.limit },
+        'popularity returned more items than the limit, answering an empty list',
+      );
+      return respond([], modelVersion, reason);
+    }
+    return respond(list, modelVersion, reason);
   }
 
   return async function recommend(
@@ -177,7 +185,7 @@ export function createRecommender(deps: RecommendDeps) {
         }
         for (const item of result)
           deps.metrics.scores.observe({ model_version: pair.label }, item.score);
-        return respond(result, pair.label, null, request.limit);
+        return respond(result, pair.label, null);
       } catch (error) {
         const cause: FallbackCause =
           error instanceof Error && error.message.endsWith(`timed out after ${deps.timeoutMs} ms`)

@@ -53,7 +53,7 @@ const recommend = createRecommender({
   candidates: createPgvectorSearch(database.db, { efSearch: env.RECO_HNSW_EF_SEARCH }),
   purchases: createDbPurchases(database.db),
   rank: rankCandidates,
-  popularity: (environmentId) => popularity.get(environmentId),
+  popularity: (environmentId, limit) => popularity.get(environmentId, limit),
   metrics,
   logger,
   timeoutMs: env.RECO_MODEL_TIMEOUT_MS,

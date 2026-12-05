@@ -18,8 +18,9 @@ describe('computePopularity', () => {
       .where(and(eq(products.projectId, projectId), eq(products.active, true)));
     const activeIds = new Set(active.map((row) => row.productId));
 
-    const list = await computePopularity({ environmentId, now: new Date(), db });
+    const list = await computePopularity({ environmentId, now: new Date(), db, limit: 8 });
     expect(list.length).toBeGreaterThan(0);
+    expect(list.length).toBeLessThanOrEqual(8);
     for (const item of list) expect(activeIds.has(item.productId)).toBe(true);
   });
 });

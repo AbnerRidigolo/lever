@@ -1,4 +1,5 @@
 import { environments, type Database } from '@lever/db';
+import { RECO_LIMIT_MAX } from '@lever/schemas';
 import type { FastifyBaseLogger } from 'fastify';
 
 import type { PopularityFn } from './popularity.js';
@@ -23,24 +24,33 @@ export class PopularityCache {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** The last list computed for the environment; empty until one succeeds. */
-  get(environmentId: string): RankedList {
-    return this.lists.get(environmentId) ?? [];
+  /** The last list computed for the environment and limit; empty until one succeeds. */
+  get(environmentId: string, limit: number): RankedList {
+    return this.lists.get(`${environmentId}:${limit}`) ?? [];
   }
 
-  /** Recomputes every environment; one that fails keeps its previous list. */
+  /** Recomputes every environment and limit (1..20); one that fails keeps its previous list. */
   async refresh(): Promise<void> {
     const { db, compute, logger } = this.options;
     const rows = await db.select({ id: environments.id }).from(environments);
     const next = new Map(this.lists);
     await Promise.all(
-      rows.map(async ({ id }) => {
-        try {
-          next.set(id, await compute({ environmentId: id, now: this.now(), db }));
-        } catch (error) {
-          logger.error({ err: error, environmentId: id }, 'failed to compute the popularity list');
-        }
-      }),
+      rows.flatMap(({ id }) =>
+        Array.from({ length: RECO_LIMIT_MAX }, async (_, index) => {
+          const limit = index + 1;
+          try {
+            next.set(
+              `${id}:${limit}`,
+              await compute({ environmentId: id, now: this.now(), db, limit }),
+            );
+          } catch (error) {
+            logger.error(
+              { err: error, environmentId: id, limit },
+              'failed to compute the popularity list',
+            );
+          }
+        }),
+      ),
     );
     this.lists = next;
   }

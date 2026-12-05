@@ -6,7 +6,7 @@ import { loadRecommendationEnv } from '../src/env.js';
 const DATABASE_URL = 'postgres://lever:secret@localhost:5432/lever';
 
 describe('loadRecommendationEnv', () => {
-  it('applies the defaults of the plan (port 4300, D3, D6, D8)', () => {
+  it('003/plan-D3/D6/D8/D9: applies the defaults of the plan (port 4300, polling, ef_search, timeout, bucket)', () => {
     expect(loadRecommendationEnv({ DATABASE_URL })).toEqual({
       DATABASE_URL,
       RECOMMENDATION_HOST: '0.0.0.0',
@@ -27,7 +27,7 @@ describe('loadRecommendationEnv', () => {
     });
   });
 
-  it('parses numbers and the optional OTLP endpoint', () => {
+  it('003/plan-D8: parses numbers and the optional OTLP endpoint', () => {
     expect(
       loadRecommendationEnv({
         DATABASE_URL,
@@ -42,7 +42,7 @@ describe('loadRecommendationEnv', () => {
     });
   });
 
-  it('rejects a missing database URL and invalid numbers', () => {
+  it('003/plan-D6: rejects a missing database URL and invalid numbers', () => {
     expect(() => loadRecommendationEnv({})).toThrow(EnvValidationError);
     expect(() => loadRecommendationEnv({ DATABASE_URL, RECOMMENDATION_PORT: '0' })).toThrow(
       EnvValidationError,

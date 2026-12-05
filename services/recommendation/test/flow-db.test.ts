@@ -140,23 +140,23 @@ describe('online features and purchases in Postgres', () => {
     const cache = new PopularityCache({
       db,
       logger: silentLogger,
-      compute: ({ environmentId: id }) =>
+      compute: ({ environmentId: id, limit }) =>
         fail
           ? Promise.reject(new Error('boom'))
-          : Promise.resolve([{ productId: 'prd-0001', score: id.length }]),
+          : Promise.resolve([{ productId: 'prd-0001', score: id.length + limit }]),
     });
-    expect(cache.get(environmentId)).toEqual([]);
+    expect(cache.get(environmentId, 1)).toEqual([]);
     await cache.refresh();
-    expect(cache.get(environmentId)).toEqual([{ productId: 'prd-0001', score: 36 }]);
+    expect(cache.get(environmentId, 1)).toEqual([{ productId: 'prd-0001', score: 37 }]);
     fail = true;
     await cache.refresh();
-    expect(cache.get(environmentId)).toEqual([{ productId: 'prd-0001', score: 36 }]);
+    expect(cache.get(environmentId, 1)).toEqual([{ productId: 'prd-0001', score: 37 }]);
     expect(error).toHaveBeenCalled();
 
     // With the author's stub still unimplemented, the cache stays empty instead of throwing.
     const stub = new PopularityCache({ db, logger: silentLogger, compute: computePopularity });
     await stub.refresh();
-    expect(stub.get(environmentId)).toEqual([]);
+    expect(stub.get(environmentId, 1)).toEqual([]);
   });
 });
 

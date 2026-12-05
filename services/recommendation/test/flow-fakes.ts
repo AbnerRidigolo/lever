@@ -129,7 +129,7 @@ export function flowHarness(
       rankInputs.push(input);
       return rank(input);
     },
-    popularity: () => POPULAR,
+    popularity: (_environmentId, limit) => POPULAR.slice(0, limit),
     metrics,
     logger: silentLogger,
     timeoutMs: 100,
