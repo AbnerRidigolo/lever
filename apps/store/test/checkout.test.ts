@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import { viewCart } from '@/server/cart';
 import {
   checkoutDraftSchema,
@@ -13,6 +12,7 @@ import {
   resolveStep,
   type CheckoutDraft,
 } from '@/server/checkout';
+import { testCatalog } from './catalog-fixture';
 
 const contact = {
   name: 'Pessoa Fictícia',
@@ -77,9 +77,9 @@ describe('checkout draft', () => {
 
 describe('AC-8.1: fictitious order', () => {
   it('AC-8.1: totals the cart and the shipping, without personal data', () => {
-    const [product] = listProducts();
+    const [product] = testCatalog.list();
     if (product === undefined) throw new Error('empty catalog');
-    const cart = viewCart([{ productId: product.id, quantity: 2 }], findProductById);
+    const cart = viewCart([{ productId: product.id, quantity: 2 }], testCatalog.findById);
     const order = createOrder({ cart, delivery, layout: 'multi-step', number: 'LV-ABCD2345' });
 
     expect(order).toEqual({

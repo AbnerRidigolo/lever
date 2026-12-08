@@ -16,4 +16,5 @@ where event_ts >= data_through
 union all
 select 'early event missing', cast(count(*) as varchar)
 from {{ ref('reco_feature_inputs') }}
-having count(*) <> 15
+-- 16: the o-05 purchase is one row per product (003/Q10); o-07, without productIds, has none.
+having count(*) <> 16

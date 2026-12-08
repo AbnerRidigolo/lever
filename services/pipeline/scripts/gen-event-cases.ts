@@ -62,6 +62,18 @@ const manyProperties = (n: number): Record<string, number> =>
 const RAW_CASES: readonly RawCase[] = [
   // Valid baselines and accepted variations.
   { name: 'track: valid', eventJson: json(track) },
+  {
+    name: 'track: list of strings property (003/Q10)',
+    eventJson: withTrack({ properties: { productIds: ['prd-0001', 'prd-0002'] } }),
+  },
+  // The general schema allows empty lists on purpose; purchasePropertiesSchema requires >= 1.
+  { name: 'track: empty list property', eventJson: withTrack({ properties: { productIds: [] } }) },
+  {
+    name: 'track: list of 100 strings of 64 chars',
+    eventJson: withTrack({
+      properties: { productIds: Array.from({ length: 100 }, () => 'x'.repeat(64)) },
+    }),
+  },
   { name: 'exposure: valid', eventJson: json(exposure) },
   { name: 'track: properties omitted', eventJson: without(track, 'properties') },
   { name: 'track: empty properties', eventJson: withTrack({ properties: {} }) },
@@ -164,7 +176,23 @@ const RAW_CASES: readonly RawCase[] = [
   { name: 'track: properties array', eventJson: withTrack({ properties: [1, 2] }) },
   { name: 'track: 33 properties', eventJson: withTrack({ properties: manyProperties(33) }) },
   { name: 'track: nested property', eventJson: withTrack({ properties: { cart: { items: 2 } } }) },
-  { name: 'track: array property', eventJson: withTrack({ properties: { tags: ['a'] } }) },
+  { name: 'track: array of numbers property', eventJson: withTrack({ properties: { tags: [1] } }) },
+  {
+    name: 'track: nested array property',
+    eventJson: withTrack({ properties: { tags: [['a']] } }),
+  },
+  {
+    name: 'track: mixed array property',
+    eventJson: withTrack({ properties: { tags: ['a', 1] } }),
+  },
+  {
+    name: 'track: list of 101 strings',
+    eventJson: withTrack({ properties: { productIds: Array.from({ length: 101 }, () => 'a') } }),
+  },
+  {
+    name: 'track: list item of 65 chars',
+    eventJson: withTrack({ properties: { productIds: ['x'.repeat(65)] } }),
+  },
   { name: 'track: null property', eventJson: withTrack({ properties: { coupon: null } }) },
   {
     name: 'track: property string of 1025 chars',

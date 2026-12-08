@@ -12,13 +12,13 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test && pnpm run test:e2e:sdk",
-    "catalog:generate": "tsx scripts/generate-catalog.ts",
     "test:e2e:sdk": "tsx --env-file-if-exists=../../.env e2e/prepare.ts && playwright test -c playwright.sdk.config.ts"
   },
   "dependencies": {
     "@lever/db": "workspace:*",
     "@lever/schemas": "workspace:*",
     "@lever/sdk": "workspace:*",
+    "@opentelemetry/api": "1.9.1",
     "@opentelemetry/exporter-trace-otlp-http": "0.223.0",
     "@opentelemetry/instrumentation-http": "0.223.0",
     "@opentelemetry/sdk-node": "0.223.0",

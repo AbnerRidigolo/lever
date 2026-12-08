@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 
-import { findProductById } from '@/catalog/catalog';
+import { getCatalog } from '@/catalog/store-catalog';
 
 import { parseCart, serializeCart, viewCart, type Cart, type CartView } from './cart';
 import { COOKIES, cookieOptions } from './cookies';
@@ -10,7 +10,8 @@ export async function readCart(): Promise<Cart> {
 }
 
 export async function readCartView(): Promise<CartView> {
-  return viewCart(await readCart(), findProductById);
+  const [cart, catalog] = await Promise.all([readCart(), getCatalog()]);
+  return viewCart(cart, catalog.findById);
 }
 
 /** Only from Server Actions: Server Components cannot set cookies. */

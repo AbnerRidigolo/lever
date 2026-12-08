@@ -1,19 +1,23 @@
 import { createDb, storeOrders } from '@lever/db';
-import type { EventProperties } from '@lever/schemas';
+import {
+  eventPropertiesSchema,
+  purchasePropertiesSchema,
+  type EventProperties,
+} from '@lever/schemas';
 import type { Database } from '@lever/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { findProductById, listProducts } from '@/catalog/catalog';
 import type { LeverAdapter } from '@/lever/adapter';
 import { withSafety } from '@/lever/decorate';
 import { viewCart } from '@/server/cart';
-import type { Contact, Delivery } from '@/server/checkout';
+import { createOrder, type Contact, type Delivery } from '@/server/checkout';
 import { COOKIES } from '@/server/cookies';
-import { placeOrder, type CookieWriter } from '@/server/place-order';
+import { placeOrder, purchaseProperties, type CookieWriter } from '@/server/place-order';
 
 import { startTestDb } from './db';
 import { USER, captureLogger } from './helpers';
+import { testCatalog } from './catalog-fixture';
 
 const contact: Contact = {
   name: 'Pessoa Ficticia Teste',
@@ -62,9 +66,9 @@ function cookieJar() {
 }
 
 function cartView() {
-  const [first] = listProducts();
+  const [first] = testCatalog.list();
   if (first === undefined) throw new Error('empty catalog');
-  return viewCart([{ productId: first.id, quantity: 2 }], findProductById);
+  return viewCart([{ productId: first.id, quantity: 2 }], testCatalog.findById);
 }
 
 function run(options: {
@@ -117,6 +121,7 @@ describe('placeOrder (store-002 T3)', () => {
           revenueCents: run1.cart.totalCents + 1990,
           itemCount: 2,
           layout: 'multi-step',
+          productIds: [run1.cart.lines[0]?.product.id],
         },
       },
     ]);
@@ -219,5 +224,27 @@ describe('placeOrder (store-002 T3)', () => {
     await run({ newNumber: () => 'LV-OOOOOOO2', orderOutcome }).result;
     await run({ newNumber: () => 'LV-OOOOOOO2', orderOutcome }).result;
     expect(outcomes).toEqual(['persisted', 'failed']);
+  });
+
+  it('003/Q10: purchase carries the distinct product ids of the order', () => {
+    const cart = viewCart(
+      [
+        { productId: 'prd-0019', quantity: 1 },
+        { productId: 'prd-0001', quantity: 3 },
+        { productId: 'prd-0019', quantity: 2 },
+      ],
+      testCatalog.findById,
+    );
+    const order = createOrder({ cart, delivery, layout: 'one-page', number: 'LV-QQQQQQQ3' });
+    const properties = purchaseProperties(order, cart);
+    expect(properties.productIds).toEqual(['prd-0019', 'prd-0001']);
+    expect(eventPropertiesSchema.safeParse(properties).success).toBe(true);
+    expect(properties).toMatchObject({ orderId: 'LV-QQQQQQQ3', itemCount: 6 });
+  });
+
+  it('003/Q10: an empty productIds list on a purchase is rejected', () => {
+    const base = { orderId: 'LV-EEEEEEE3', revenueCents: 100, itemCount: 1, layout: 'one-page' };
+    expect(purchasePropertiesSchema.safeParse({ ...base, productIds: [] }).success).toBe(false);
+    expect(purchasePropertiesSchema.safeParse(base).success).toBe(true);
   });
 });

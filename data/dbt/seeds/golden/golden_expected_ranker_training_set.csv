@@ -1,8 +1,8 @@
 environment_id,recommendation_id,user_id,slot,model_version,product_id,position,split,clicked,purchased_within_24h
 10000000-0000-4000-8000-000000000001,rec-1,r01,home,mv-1,prd-0001,1,train,false,false
-10000000-0000-4000-8000-000000000001,rec-1,r01,home,mv-1,prd-0002,2,train,true,false
-10000000-0000-4000-8000-000000000001,rec-1,r01,home,mv-1,prd-0003,3,train,false,false
+10000000-0000-4000-8000-000000000001,rec-1,r01,home,mv-1,prd-0002,2,train,true,true
+10000000-0000-4000-8000-000000000001,rec-1,r01,home,mv-1,prd-0003,3,train,false,true
 10000000-0000-4000-8000-000000000001,rec-2,r02,product_page,mv-1,prd-0001,1,train,false,false
 10000000-0000-4000-8000-000000000001,rec-3,r01,home,mv-2,prd-0003,1,validation,true,false
 10000000-0000-4000-8000-000000000001,rec-3,r01,home,mv-2,prd-0001,2,validation,false,false
-10000000-0000-4000-8000-000000000002,rec-5,r03,home,mv-1,prd-0001,1,validation,true,false
+10000000-0000-4000-8000-000000000002,rec-5,r03,home,mv-1,prd-0001,1,validation,true,true

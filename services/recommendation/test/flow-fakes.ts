@@ -132,7 +132,9 @@ export function flowHarness(
     popularity: (_environmentId, limit) => POPULAR.slice(0, limit),
     metrics,
     logger: silentLogger,
-    timeoutMs: 100,
+    // Generous on purpose: only the timeout test sets a short budget. A tight default made the happy
+    // paths depend on runner speed (first ONNX run, cold start, CPU contention).
+    timeoutMs: 30_000,
     now: () => NOW,
     ...overrides,
   };
