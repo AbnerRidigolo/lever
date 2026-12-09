@@ -80,6 +80,12 @@ Todas as decisões abaixo foram aprovadas pelo autor como recomendado, inclusive
 | `.github/workflows/ci.yml`                                                                  | Passo `Reco e2e` no job `pipeline` (D6)                     |
 | `README.md`                                                                                 | Medições da spec 003                                        |
 
+### Notas da execução (09/12/2026)
+
+- `infra/prometheus/prometheus.yml` ganhou o job `recommendation` (porta 4300), para o dashboard ter dados.
+- `services/recommendation/scripts/register-test-models.ts` guarda a lógica da D4 (o `infra/lakehouse/reco-register-test-models.ts` é só a entrada `tsx`, pois `infra/` não resolve pacotes do workspace). A opção `--start` coloca o `reco-model` em `running` como o console faz, sem a checagem da AC-3.6; só para testes.
+- **Painéis de drift:** o `features-sync` roda em lote e o Prometheus não o raspa. A métrica `lever_reco_online_feature_stat` só é enviada quando `PIPELINE_PUSHGATEWAY_URL` aponta para um Prometheus Pushgateway, que não está no compose (D10: sem dependência nova). Para alimentar os painéis: suba um Pushgateway (por exemplo `prom/pushgateway`), adicione-o como alvo de scrape com `honor_labels: true` em `infra/prometheus/prometheus.yml` e rode `pnpm pipeline:run` com `PIPELINE_PUSHGATEWAY_URL`. Sem isso os painéis ficam vazios.
+
 ## 3. Tarefas
 
 Cada tarefa é um commit, com teste primeiro (vermelho → verde).
@@ -167,4 +173,4 @@ Ordem: T1 → T2 (se D1) → T3 → T4 → T5 → T6 → T7 → T8. Antes do PR:
 Respondidas em 09/12/2026:
 
 1. ~~D1 autoriza mudar `services/pipeline` para a métrica de drift?~~ **Sim.** A métrica `lever_reco_online_feature_stat` entra em `features-sync` (T2).
-2. ~~Com `packages/evaluation` ainda stub, o E2E até a gold terá exposições só na variante padrão. Aceita que o T6 confira só "os números da gold batem com o gerador" até a atribuição existir?~~ **Sim.** Enquanto `packages/evaluation` for stub, o T6 confere só que a gold bate com o relatório do gerador (só a variante padrão recebe dados).
+2. ~~Com `packages/evaluation` ainda stub, o E2E até a gold terá exposições só na variante padrão. Aceita que o T6 confira só "os números da gold batem com o gerador" até a atribuição existir?~~ **Sim.** Enquanto `packages/evaluation` for stub, o T6 confere só que a gold bate com o relatório do gerador. Nota da execução: com o stub, o SDK devolve `null` para todo usuário (não cai na variante padrão), então **nenhuma variante recebe dados**; o `reco-e2e.sh` afirma explicitamente zero por variante (rótulo "evaluation stub") e passa a comparar com o relatório quando houver atribuição. A checagem por variante da D5 usa `experiment_user_metrics` da métrica `reco-ctr` dos usuários da execução (o relatório só tem totais) e confere que `experiment_variant_stats` é a soma dessas linhas (a tabela agrega todos os usuários do experimento, não só os da execução).

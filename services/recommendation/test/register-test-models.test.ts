@@ -163,7 +163,7 @@ describe('registerTestModels', () => {
     expect(experimentAudit.some((row) => JSON.stringify(row.after).includes('test-v2'))).toBe(true);
   });
 
-  it('is idempotent: a second run changes nothing and writes no audit row', async () => {
+  it('003/AC-3.4: is idempotent: a second run changes nothing and writes no audit row', async () => {
     const before = await connection.db.select({ count: sql<number>`count(*)::int` }).from(auditLog);
     const again = await registerTestModels({
       db: connection.db,
@@ -230,7 +230,7 @@ describe('registerTestModels', () => {
       .where(eq(experiments.id, experimentId));
   });
 
-  it('refuses a registered version whose artifact hash differs from the test model', async () => {
+  it('003/AC-3.3: refuses a registered version whose artifact hash differs from the test model', async () => {
     await connection.db
       .update(modelVersions)
       .set({ artifactSha256: 'b'.repeat(64) })

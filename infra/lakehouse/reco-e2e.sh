@@ -227,19 +227,61 @@ expect '003/AC-6.5: the silver events of the run match the generator reports, by
     WHERE event_type = 'track' AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'
     GROUP BY name ORDER BY name")"
 
-expect '003/AC-6.5: the gold assignments of reco-model match the users per variant of the report' \
-  "$(report variants)" \
-  "$(trino_tsv "SELECT variant_key, count(*) FROM lake.gold.experiment_assignments
-    WHERE experiment_key = 'reco-model' AND NOT is_excluded
-      AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'
-    GROUP BY variant_key ORDER BY variant_key")"
+# While packages/evaluation is the author's stub the SDK returns null for every user: nobody is
+# exposed, no recommendation is requested, and every per-variant number must be exactly 0. The
+# report says so (users.byVariant empty); then the checks below assert 0 explicitly. Once users
+# are assigned, they compare the gold with the report.
+ASSIGNED="$(node -e 'const e=require(process.argv[1]);process.stdout.write(String(Object.values(e.users.byVariant).reduce((a,b)=>a+b,0)))' "${WORK}/experiment.json")"
+run_assignments="$(trino_tsv "SELECT count(*) FROM lake.gold.experiment_assignments
+  WHERE experiment_key = 'reco-model' AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'")"
+run_interactions="$(trino_tsv "SELECT count(*) FROM lake.gold.reco_interactions
+  WHERE interaction IN ('reco_impression', 'reco_click') AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'")"
+# 003/AC-6.5 per variant (plan-quality D5): impressions (den) and clicks (num) of reco-ctr for this
+# run's users, by variant, from the gold user metrics. experiment_variant_stats aggregates every
+# user of the experiment (not only this run), so it is checked for consistency with those rows.
+run_ctr="$(trino_tsv "SELECT variant_key, sum(num), sum(den) FROM lake.gold.experiment_user_metrics
+  WHERE experiment_key = 'reco-model' AND metric_key = 'reco-ctr'
+    AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'
+  GROUP BY variant_key ORDER BY variant_key")"
+stats_vs_users() {
+  trino_tsv "SELECT s.variant_key, s.sum_num, s.sum_den, u.num, u.den
+    FROM lake.gold.experiment_variant_stats s
+    JOIN (SELECT environment_id, variant_key, sum(num) AS num, sum(den) AS den
+          FROM lake.gold.experiment_user_metrics
+          WHERE experiment_key = 'reco-model' AND metric_key = 'reco-ctr'
+          GROUP BY 1, 2) u
+      ON u.environment_id = s.environment_id AND u.variant_key = s.variant_key
+    WHERE s.experiment_key = 'reco-model' AND s.metric_key = 'reco-ctr'
+      AND (s.sum_num <> u.num OR s.sum_den <> u.den)"
+}
 
-expect '003/AC-6.5: lake.gold.reco_interactions has the impressions and clicks of the report' \
-  "$(report interactions)" \
-  "$(trino_tsv "SELECT interaction, count(*) FROM lake.gold.reco_interactions
-    WHERE interaction IN ('reco_impression', 'reco_click')
-      AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'
-    GROUP BY interaction ORDER BY interaction")"
+if [ "${ASSIGNED}" = "0" ]; then
+  echo "note: evaluation stub: the SDK assigned no user, so every per-variant count must be 0"
+  expect '003/AC-6.5 (evaluation stub): no reco-model assignment for this run' '0' "${run_assignments}"
+  expect '003/AC-6.5 (evaluation stub): no showcase impression or click for this run' '0' "${run_interactions}"
+  expect '003/AC-6.5 (evaluation stub): no reco-ctr rows per variant for this run' '' "${run_ctr}"
+else
+  expect '003/AC-6.5: the gold assignments of reco-model match the users per variant of the report' \
+    "$(report variants)" \
+    "$(trino_tsv "SELECT variant_key, count(*) FROM lake.gold.experiment_assignments
+      WHERE experiment_key = 'reco-model' AND NOT is_excluded
+        AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'
+      GROUP BY variant_key ORDER BY variant_key")"
+  expect '003/AC-6.5: lake.gold.reco_interactions has the impressions and clicks of the report' \
+    "$(report interactions)" \
+    "$(trino_tsv "SELECT interaction, count(*) FROM lake.gold.reco_interactions
+      WHERE interaction IN ('reco_impression', 'reco_click')
+        AND user_id LIKE '${USERS_LIKE}' ESCAPE '\\'
+      GROUP BY interaction ORDER BY interaction")"
+  # The report has totals, not per-variant reco counts: the per-variant gold must add up to them.
+  expect '003/AC-6.5: reco-ctr clicks and impressions per variant add up to the report' \
+    "$(node -e 'const e=require(process.argv[1]);process.stdout.write(`${e.reco.clicks}\t${e.reco.impressions}`)' "${WORK}/experiment.json")" \
+    "$(printf '%s\n' "${run_ctr}" | awk -F'\t' '{n+=$2; d+=$3} END {printf "%d\t%d", n, d}')"
+  echo "reco-ctr per variant (variant, clicks, impressions):"
+  printf '%s\n' "${run_ctr}"
+fi
+expect '003/AC-6.5: experiment_variant_stats of reco-ctr equals the sum of its user metrics' '' \
+  "$(stats_vs_users)"
 
 for table in user_features product_features reco_interactions reco_data_through; do
   trino_tsv "SELECT count(*) FROM lake.gold.${table}" >/dev/null ||

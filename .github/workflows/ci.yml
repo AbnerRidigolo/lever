@@ -180,6 +180,7 @@ jobs:
       # decision, collector and recommendation on the host, the generator in sdk mode, pipeline:run
       # twice, gold vs generator report. Without RECO_AUTHOR_READY: no parity, no console step.
       - name: Reco e2e
+        timeout-minutes: 15
         run: bash infra/lakehouse/reco-e2e.sh
 
       - name: Pipeline logs
