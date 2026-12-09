@@ -6,7 +6,7 @@
 | ----------- | ----- |
 | Spec        | `specs/003-recomendacao/spec.md` (aprovada em 04/12/2026; Q10 em 05/12/2026) |
 | Etapa       | `quality-003` (seção 12, ordem 3): k6 da recomendação, E2E de ponta a ponta (AC-6.5), A/A de recomendação, dashboard, medições no README |
-| Status      | Rascunho, aguardando aprovação do autor (D1 a D10) |
+| Status      | Aprovado pelo autor em 09/12/2026 (D1 a D10 como recomendado, inclusive D1) |
 | Escopo      | `infra/grafana/dashboards`, `infra/k6`, `infra/lakehouse` (script novo), `apps/store/e2e`, `apps/console/e2e`, `services/traffic` (cenários e modo loja, D3), `.github/workflows/ci.yml`, `README.md`; nada em `packages/schemas`/`packages/db`, sem migration |
 | Depende de  | Todas as worktrees de ordem 0 a 2 mescladas (estão em `main`) **e** do código do autor (seção 6) |
 | Desbloqueia | Fechamento da spec 003 |
@@ -48,18 +48,20 @@ Consequência prática: **com os stubs atuais, toda resposta do serviço cai em 
 
 ---
 
-## 1. Decisões que preciso que você aprove
+## 1. Decisões (aprovadas em 09/12/2026)
 
-- **D1 — Drift das features no dashboard (seção 11).** O serviço não expõe estatísticas por feature, e quais features existem é do autor. **Recomendação:** painel de drift alimentado por uma métrica nova `lever_reco_online_feature_stat{feature, stat="mean"|"stddev", kind}` publicada pela carga online (`services/pipeline` `features-sync`), que já tem as linhas em mão; é genérica (itera as chaves do `jsonb`), não define feature. Muda `services/pipeline` (fora do escopo nominal): pedir autorização. Alternativa: painel de drift lendo a gold via Trino no Grafana (datasource novo), mais pesado.
-- **D2 — Como medir NFR-001/NFR-006 e rodar o E2E sem o autor.** **Recomendação:** um modo de bancada no serviço só para medição seria código de produção ligado ao autor; em vez disso, (a) agora: medir NFR-001/006 contra o serviço real com os modelos ONNX de teste, registrando no README como "referência (fallback, sem ranqueamento do autor)", e (b) a medição oficial fica para quando `ranking.ts`/`popularity.ts` existirem (re-rodar os mesmos comandos). Nada de injetar dublê no processo do serviço.
-- **D3 — Modo loja do `reco-model` no gerador (plan-traffic D5).** Ficou para `store-003`/`quality-003` e a `store-003` não fez. **Recomendação:** fazer aqui, em `services/traffic/src/drivers/store.ts`: ler a vitrine renderizada (`data-testid="reco-card"`, `data-slot`), decidir clique pelo modelo de preferência existente e seguir o link de clique da loja. Mantém o AC-7.3 (comportamento não olha a variante). O E2E de ponta a ponta usa o modo `sdk` (padrão, rápido) e um teste curto do modo `store`.
-- **D4 — Registrar modelos v1/v2 para o E2E sem o `ml`.** Não há `ml/` nem publicação no registro. **Recomendação:** script de teste `infra/lakehouse/reco-register-test-models.ts` (executado com `tsx`) que reaproveita `build-models.ts` para gravar dois pares ONNX de teste no SeaweedFS, as linhas de `model_versions`/`model_deployments`, embeddings `vector(64)` determinísticos e `experiment_variant_models`, marcados como versões `test-v1`/`test-v2`. Só para E2E e bancada; quando o `ml` existir, o script passa a chamar a publicação real.
-- **D5 — Até onde vai o E2E de ponta a ponta (AC-6.5) hoje.** A tela de resultados precisa da estatística do autor. **Recomendação:** `infra/lakehouse/reco-e2e.sh` roda sempre até a gold (`experiment_variant_stats` tem `reco_impression` e `reco_click` por variante, com valores conferidos contra o relatório do gerador); a etapa "console mostra CTR por variante" (Playwright em `apps/console/e2e/reco-results.spec.ts`) só roda com `RECO_AUTHOR_READY=1`, porque depende de `packages/stats`, das features e do ranqueamento.
-- **D6 — Entra no CI?** **Recomendação:** sim, como passo novo no job `pipeline` (que já tem a stack), sem `RECO_AUTHOR_READY`: valida o caminho até a gold em ~minutos. Se ficar acima de 10 min, vira job separado só em `push` para `main`.
-- **D7 — A/A de recomendação (seção 8.5).** **Recomendação:** cenário `services/traffic/scenarios/reco-aa.json` (mesmo par nas duas variantes) e dois testes: (i) no CI, um teste do gerador com serviço falso que devolve a mesma lista para as duas variantes e prova que as taxas observadas de clique por variante ficam dentro de um intervalo fixo calculado da semente (sem estatística do autor, só contagem); (ii) em `services/traffic/test/author/reco-aa.author.test.ts`, a mesma execução analisada por `packages/stats` (`compare`/`ratio`) exigindo "sem diferença significativa", rodado por `test:author`.
-- **D8 — NFR-002 (p95 da home com e sem vitrine).** Nenhuma worktree mediu. **Recomendação:** `apps/store/e2e/reco-latency.spec.ts` carrega a home N=50 vezes com o serviço falso em `up` e com a vitrine desligada (modo `down` do fake), calcula os p95 e grava como anotação `NFR-002`; **não** asserta a meta no CI. Uma variável `MEASURE_NFR=1` ativa a asserção (delta < 20 ms) para a medição manual registrada no README.
-- **D9 — NFR-005 (treino < 15 min) e AC-2.x.** Dependem inteiramente do `ml`. **Recomendação:** fora desta etapa; a linha fica "pendente (autor)" no README. Não crio harness de `ml` aqui (é escopo da worktree `ml`).
-- **D10 — Versão do k6 e do Grafana.** **Recomendação:** as mesmas da 001 (k6 `v2.2.0`, Grafana `13.2.4`), sem dependência nova.
+Todas as decisões abaixo foram aprovadas pelo autor como recomendado, inclusive a D1 (métrica de drift em `services/pipeline` `features-sync`, fora do escopo nominal).
+
+- **D1 (aprovada) — Drift das features no dashboard (seção 11).** O serviço não expõe estatísticas por feature, e quais features existem é do autor. **Recomendação:** painel de drift alimentado por uma métrica nova `lever_reco_online_feature_stat{feature, stat="mean"|"stddev", kind}` publicada pela carga online (`services/pipeline` `features-sync`), que já tem as linhas em mão; é genérica (itera as chaves do `jsonb`), não define feature. Muda `services/pipeline` (fora do escopo nominal): pedir autorização. Alternativa: painel de drift lendo a gold via Trino no Grafana (datasource novo), mais pesado.
+- **D2 (aprovada) — Como medir NFR-001/NFR-006 e rodar o E2E sem o autor.** **Recomendação:** um modo de bancada no serviço só para medição seria código de produção ligado ao autor; em vez disso, (a) agora: medir NFR-001/006 contra o serviço real com os modelos ONNX de teste, registrando no README como "referência (fallback, sem ranqueamento do autor)", e (b) a medição oficial fica para quando `ranking.ts`/`popularity.ts` existirem (re-rodar os mesmos comandos). Nada de injetar dublê no processo do serviço.
+- **D3 (aprovada) — Modo loja do `reco-model` no gerador (plan-traffic D5).** Ficou para `store-003`/`quality-003` e a `store-003` não fez. **Recomendação:** fazer aqui, em `services/traffic/src/drivers/store.ts`: ler a vitrine renderizada (`data-testid="reco-card"`, `data-slot`), decidir clique pelo modelo de preferência existente e seguir o link de clique da loja. Mantém o AC-7.3 (comportamento não olha a variante). O E2E de ponta a ponta usa o modo `sdk` (padrão, rápido) e um teste curto do modo `store`.
+- **D4 (aprovada) — Registrar modelos v1/v2 para o E2E sem o `ml`.** Não há `ml/` nem publicação no registro. **Recomendação:** script de teste `infra/lakehouse/reco-register-test-models.ts` (executado com `tsx`) que reaproveita `build-models.ts` para gravar dois pares ONNX de teste no SeaweedFS, as linhas de `model_versions`/`model_deployments`, embeddings `vector(64)` determinísticos e `experiment_variant_models`, marcados como versões `test-v1`/`test-v2`. Só para E2E e bancada; quando o `ml` existir, o script passa a chamar a publicação real.
+- **D5 (aprovada) — Até onde vai o E2E de ponta a ponta (AC-6.5) hoje.** A tela de resultados precisa da estatística do autor. **Recomendação:** `infra/lakehouse/reco-e2e.sh` roda sempre até a gold (`experiment_variant_stats` tem `reco_impression` e `reco_click` por variante, com valores conferidos contra o relatório do gerador); a etapa "console mostra CTR por variante" (Playwright em `apps/console/e2e/reco-results.spec.ts`) só roda com `RECO_AUTHOR_READY=1`, porque depende de `packages/stats`, das features e do ranqueamento.
+- **D6 (aprovada) — Entra no CI?** **Recomendação:** sim, como passo novo no job `pipeline` (que já tem a stack), sem `RECO_AUTHOR_READY`: valida o caminho até a gold em ~minutos. Se ficar acima de 10 min, vira job separado só em `push` para `main`.
+- **D7 (aprovada) — A/A de recomendação (seção 8.5).** **Recomendação:** cenário `services/traffic/scenarios/reco-aa.json` (mesmo par nas duas variantes) e dois testes: (i) no CI, um teste do gerador com serviço falso que devolve a mesma lista para as duas variantes e prova que as taxas observadas de clique por variante ficam dentro de um intervalo fixo calculado da semente (sem estatística do autor, só contagem); (ii) em `services/traffic/test/author/reco-aa.author.test.ts`, a mesma execução analisada por `packages/stats` (`compare`/`ratio`) exigindo "sem diferença significativa", rodado por `test:author`.
+- **D8 (aprovada) — NFR-002 (p95 da home com e sem vitrine).** Nenhuma worktree mediu. **Recomendação:** `apps/store/e2e/reco-latency.spec.ts` carrega a home N=50 vezes com o serviço falso em `up` e com a vitrine desligada (modo `down` do fake), calcula os p95 e grava como anotação `NFR-002`; **não** asserta a meta no CI. Uma variável `MEASURE_NFR=1` ativa a asserção (delta < 20 ms) para a medição manual registrada no README.
+- **D9 (aprovada) — NFR-005 (treino < 15 min) e AC-2.x.** Dependem inteiramente do `ml`. **Recomendação:** fora desta etapa; a linha fica "pendente (autor)" no README. Não crio harness de `ml` aqui (é escopo da worktree `ml`).
+- **D10 (aprovada) — Versão do k6 e do Grafana.** **Recomendação:** as mesmas da 001 (k6 `v2.2.0`, Grafana `13.2.4`), sem dependência nova.
 
 ## 2. Arquivos
 
@@ -89,7 +91,7 @@ Cada tarefa é um commit, com teste primeiro (vermelho → verde).
 - [ ] Conferir que o Grafana do compose carrega sem erro (`/api/dashboards/uid/...`).
 - Cobre: seção 11 (dashboard), 003/AC-1.4 (painel de idade).
 
-### T2 — `feat(pipeline): expose online feature mean and stddev for drift` *(só com D1)*
+### T2 — `feat(pipeline): expose online feature mean and stddev for drift` *(D1 aprovada)*
 
 - [ ] Teste (Testcontainers, fake Trino existente): após `features-sync`, `/metrics` tem `lever_reco_online_feature_stat` com média e desvio corretos para as chaves da fixture; nenhuma chave é fixada no código.
 - [ ] Painel de drift no dashboard de T1 e extensão do teste de nomes.
@@ -162,5 +164,7 @@ Ordem: T1 → T2 (se D1) → T3 → T4 → T5 → T6 → T7 → T8. Antes do PR:
 
 ## 7. Perguntas para o autor
 
-1. D1 autoriza mudar `services/pipeline` para a métrica de drift?
-2. Com `packages/evaluation` ainda stub, o E2E até a gold terá exposições só na variante padrão. Aceita que o T6 confira só "os números da gold batem com o gerador" até a atribuição existir?
+Respondidas em 09/12/2026:
+
+1. ~~D1 autoriza mudar `services/pipeline` para a métrica de drift?~~ **Sim.** A métrica `lever_reco_online_feature_stat` entra em `features-sync` (T2).
+2. ~~Com `packages/evaluation` ainda stub, o E2E até a gold terá exposições só na variante padrão. Aceita que o T6 confira só "os números da gold batem com o gerador" até a atribuição existir?~~ **Sim.** Enquanto `packages/evaluation` for stub, o T6 confere só que a gold bate com o relatório do gerador (só a variante padrão recebe dados).
