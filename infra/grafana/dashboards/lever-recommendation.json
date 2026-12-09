@@ -2,7 +2,7 @@
   "id": null,
   "uid": "lever-recommendation",
   "title": "Recomendação",
-  "description": "Serviço de recomendação e vitrine da loja (spec 003, seção 11): latência por etapa, fallback, modelos carregados, idade das features, scores.",
+  "description": "Serviço de recomendação e vitrine da loja (spec 003, seção 11): latência por etapa, fallback, modelos carregados, idade das features, scores e drift das features online.",
   "tags": ["lever", "recommendation", "spec-003"],
   "editable": false,
   "graphTooltip": 1,
@@ -522,6 +522,107 @@
           },
           "expr": "sum by (slot, reason) (increase(store_showcase_omitted_total[5m]))",
           "legendFormat": "{{slot}} {{reason}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 13,
+      "title": "Drift das features online",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 14,
+      "title": "Média por feature",
+      "description": "Média de cada feature numérica na última carga online (features-sync), por tipo e ambiente. As features são do autor: o painel lista as que existirem.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 43
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (kind, feature, environment_id) (lever_reco_online_feature_stat{stat=\"mean\"})",
+          "legendFormat": "{{kind}} {{feature}} {{environment_id}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 15,
+      "title": "Desvio padrão por feature",
+      "description": "Desvio padrão populacional de cada feature numérica na última carga online, por tipo e ambiente.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 43
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (kind, feature, environment_id) (lever_reco_online_feature_stat{stat=\"stddev\"})",
+          "legendFormat": "{{kind}} {{feature}} {{environment_id}}"
         }
       ]
     }

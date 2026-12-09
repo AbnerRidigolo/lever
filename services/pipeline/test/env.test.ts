@@ -6,6 +6,17 @@ import { loadPipelineEnv } from '../src/env.js';
 const DATABASE_URL = 'postgres://lever:secret@localhost:5432/lever';
 
 describe('loadPipelineEnv', () => {
+  it('003/section 11 (plan-quality D1): PIPELINE_PUSHGATEWAY_URL is optional and must be a URL', () => {
+    expect(loadPipelineEnv({ DATABASE_URL }).PIPELINE_PUSHGATEWAY_URL).toBeUndefined();
+    expect(
+      loadPipelineEnv({ DATABASE_URL, PIPELINE_PUSHGATEWAY_URL: 'http://127.0.0.1:9091' })
+        .PIPELINE_PUSHGATEWAY_URL,
+    ).toBe('http://127.0.0.1:9091');
+    expect(() => loadPipelineEnv({ DATABASE_URL, PIPELINE_PUSHGATEWAY_URL: 'nope' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('applies defaults', () => {
     expect(loadPipelineEnv({ DATABASE_URL })).toEqual({
       DATABASE_URL,
