@@ -124,6 +124,21 @@ O cenário não aceita `effects`. Variáveis: `DATABASE_URL` (obrigatória só a
 `LEVER_RECOMMENDATION_URL` (padrão `http://localhost:4300`). Em `/metrics`,
 `lever_traffic_reco_responses_total{fallback}`.
 
+## A/A de recomendação (spec 003, 8.5)
+
+`scenarios/reco-aa.json` associa as duas variantes à mesma versão de modelo (`test-v1`, a versão de
+teste registrada por `infra/lakehouse/reco-register-test-models.ts`). No CI,
+`test/reco-aa.test.ts` roda a fase `experiment` com um serviço falso que devolve a mesma lista às
+duas variantes e confere só contagens: trocar as variantes não muda nada que o usuário vê ou faz, e
+as taxas de clique por variante ficam numa faixa fixa para a semente. A análise estatística da
+mesma execução (`ratioDeltaTest` de `@lever/stats`, sem diferença significativa) fica em
+`test/author/reco-aa.author.test.ts` e roda com `npx vitest run --config vitest.author.config.ts`
+quando o autor escrever a estatística.
+
+```bash
+pnpm traffic:run -- --scenario scenarios/reco-aa.json --phase experiment --report /tmp/reco-aa.json
+```
+
 ## A/A, A/B e NFR-003
 
 ```bash

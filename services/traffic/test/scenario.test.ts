@@ -132,6 +132,7 @@ describe('loadScenario', () => {
     expect(files.sort()).toEqual([
       'aa.json',
       'checkout-layout-ab.json',
+      'reco-aa.json',
       'reco-model.json',
       'volume-1m.json',
     ]);
