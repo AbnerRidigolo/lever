@@ -22,7 +22,8 @@ export function startTestDb(): { db: () => Database; url: () => string } {
   afterAll(async () => {
     await connection?.close();
     await container?.stop();
-  });
+    // Docker's stop grace period alone can reach vitest's 10 s default on a busy runner.
+  }, 60_000);
 
   return {
     db() {
