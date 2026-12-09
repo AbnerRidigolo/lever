@@ -11,6 +11,7 @@
 import { HeadObjectCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import {
   auditLog,
+  configVersions,
   createDb,
   environments,
   experimentEnvironments,
@@ -32,7 +33,7 @@ import {
   type ModelKind,
   type ModelStatus,
 } from '@lever/schemas';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, max } from 'drizzle-orm';
 
 import { loadRecommendationEnv } from '../src/env.js';
 import { createS3Client, ensureBucket } from '../src/registry/artifact-store.js';
@@ -374,12 +375,81 @@ export async function registerTestModels(
   });
 }
 
-/** `[environment] [status]`, with the service's environment variables (see the infra entry). */
+/**
+ * Puts reco-model in `running` in one environment the way the console does (experiment and
+ * environment status, audit row, new config version for the decision service). Only for test
+ * runs: the console checks the feature schema first (AC-3.6), which the test models cannot pass
+ * while the online features are empty. Returns false when it was already running.
+ */
+export async function startRecoModel(
+  db: Database,
+  environmentKey: EnvironmentKey,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        experimentId: experiments.id,
+        projectId: experiments.projectId,
+        startedAt: experiments.startedAt,
+        environmentId: environments.id,
+        status: experimentEnvironments.status,
+      })
+      .from(experiments)
+      .innerJoin(projects, eq(projects.id, experiments.projectId))
+      .innerJoin(experimentEnvironments, eq(experimentEnvironments.experimentId, experiments.id))
+      .innerJoin(environments, eq(environments.id, experimentEnvironments.environmentId))
+      .where(
+        and(
+          eq(projects.slug, PROJECT_SLUG),
+          eq(experiments.key, 'reco-model'),
+          eq(environments.key, environmentKey),
+        ),
+      );
+    if (row === undefined) throw new Error('reco-model experiment not found (run db:seed)');
+    if (row.status === 'running') return false;
+    if (row.status === 'completed') throw new Error('reco-model is completed');
+    const [actor] = await tx.select().from(users).where(eq(users.email, ACTOR_EMAIL));
+    if (actor === undefined) throw new Error(`seed user ${ACTOR_EMAIL} not found (run db:seed)`);
+    await tx
+      .update(experimentEnvironments)
+      .set({ status: 'running' })
+      .where(
+        and(
+          eq(experimentEnvironments.experimentId, row.experimentId),
+          eq(experimentEnvironments.environmentId, row.environmentId),
+        ),
+      );
+    await tx
+      .update(experiments)
+      .set({ status: 'running', startedAt: row.startedAt ?? new Date(), endedAt: null })
+      .where(eq(experiments.id, row.experimentId));
+    await tx.insert(auditLog).values({
+      projectId: row.projectId,
+      actorId: actor.id,
+      action: 'update',
+      resourceType: 'experiment',
+      resourceId: row.experimentId,
+      before: { environment: environmentKey, status: row.status },
+      after: { environment: environmentKey, status: 'running' },
+    });
+    const [latest] = await tx
+      .select({ version: max(configVersions.version) })
+      .from(configVersions)
+      .where(eq(configVersions.environmentId, row.environmentId));
+    await tx
+      .insert(configVersions)
+      .values({ environmentId: row.environmentId, version: (latest?.version ?? 0) + 1 });
+    return true;
+  });
+}
+
+/** `[environment] [status] [--start]`, with the service's environment variables (see the infra entry). */
 export async function runRegisterTestModelsCli(argv: readonly string[]): Promise<void> {
-  const environment = environmentKeySchema.parse(argv[0] ?? 'development');
+  const positional = argv.filter((arg) => !arg.startsWith('--'));
+  const environment = environmentKeySchema.parse(positional[0] ?? 'development');
   const status = modelStatusSchema
     .extract(['candidate', 'in_experiment', 'production'])
-    .parse(argv[1] ?? 'in_experiment');
+    .parse(positional[1] ?? 'in_experiment');
   const env = loadRecommendationEnv();
   const s3 = createS3Client({
     endpoint: env.LAKE_S3_ENDPOINT,
@@ -397,7 +467,8 @@ export async function runRegisterTestModelsCli(argv: readonly string[]): Promise
       environment,
       status,
     });
-    process.stdout.write(`${JSON.stringify({ environment, status, ...result })}\n`);
+    const started = argv.includes('--start') ? await startRecoModel(db, environment) : false;
+    process.stdout.write(`${JSON.stringify({ environment, status, started, ...result })}\n`);
   } finally {
     await close();
     s3.destroy();

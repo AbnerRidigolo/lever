@@ -1,8 +1,11 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import {
   auditLog,
+  configVersions,
   createDb,
+  experimentEnvironments,
   experimentVariantModels,
+  experiments,
   modelDeployments,
   modelVersions,
   productEmbeddings,
@@ -15,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import {
   registerTestModels,
+  startRecoModel,
   TEST_MODEL_VERSIONS,
   type RegisterTestModelsResult,
 } from '../scripts/register-test-models.js';
@@ -172,6 +176,58 @@ describe('registerTestModels', () => {
     expect(again.versions).toEqual(first.versions);
     expect(again.changed).toBe(false);
     expect(first.changed).toBe(true);
+  });
+
+  it('003/AC-6.5 (support): starts reco-model in one environment once, with a new config version', async () => {
+    const experimentId = await RECO_MODEL_EXPERIMENT_ID(connection.db);
+    const versions = async () =>
+      (
+        await connection.db
+          .select({ version: configVersions.version })
+          .from(configVersions)
+          .where(eq(configVersions.environmentId, DEV_ENV))
+      ).length;
+    const before = await versions();
+    expect(await startRecoModel(connection.db, 'development')).toBe(true);
+    expect(await startRecoModel(connection.db, 'development')).toBe(false);
+    expect(await versions()).toBe(before + 1);
+    const states = await connection.db
+      .select({ status: experimentEnvironments.status })
+      .from(experimentEnvironments)
+      .where(
+        and(
+          eq(experimentEnvironments.experimentId, experimentId),
+          eq(experimentEnvironments.environmentId, DEV_ENV),
+        ),
+      );
+    expect(states).toEqual([{ status: 'running' }]);
+    // While it runs, the association is frozen: same association passes, another one fails.
+    await expect(
+      registerTestModels({
+        db: connection.db,
+        s3: s3.client,
+        bucket: s3.bucket,
+        environment: 'development',
+      }),
+    ).resolves.toMatchObject({ changed: false });
+    await connection.db.delete(experimentVariantModels);
+    await expect(
+      registerTestModels({
+        db: connection.db,
+        s3: s3.client,
+        bucket: s3.bucket,
+        environment: 'development',
+      }),
+    ).rejects.toThrow(/frozen/);
+    // Back to the seeded state for the other test files.
+    await connection.db
+      .update(experimentEnvironments)
+      .set({ status: 'draft' })
+      .where(eq(experimentEnvironments.experimentId, experimentId));
+    await connection.db
+      .update(experiments)
+      .set({ status: 'draft', startedAt: null })
+      .where(eq(experiments.id, experimentId));
   });
 
   it('refuses a registered version whose artifact hash differs from the test model', async () => {
