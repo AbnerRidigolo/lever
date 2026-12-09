@@ -176,6 +176,13 @@ jobs:
       - name: Pipeline e2e
         run: bash infra/lakehouse/pipeline-e2e.sh
 
+      # reco-model up to the gold (spec 003, 003/AC-6.5, FR-011; plan-quality D5, D6): test models,
+      # decision, collector and recommendation on the host, the generator in sdk mode, pipeline:run
+      # twice, gold vs generator report. Without RECO_AUTHOR_READY: no parity, no console step.
+      - name: Reco e2e
+        timeout-minutes: 15
+        run: bash infra/lakehouse/reco-e2e.sh
+
       - name: Pipeline logs
         if: failure()
         run: |

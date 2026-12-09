@@ -100,7 +100,16 @@ reação à lista. Respostas de fallback são tratadas como qualquer lista e con
 `reco.responsesByFallback`; uma falha HTTP ou resposta inválida do serviço encerra a execução.
 O relatório traz `reco.cutoff`: o fim do histórico no relatório de `history` e o início do
 experimento no de `experiment`. Também traz o CTR esperado e a afinidade média por posição (a
-verdade simulada, não uma estimativa). Só o modo `sdk` aceita o cenário (D5).
+verdade simulada, não uma estimativa).
+
+No modo `store` (plan-quality D3, só a fase `experiment`; o histórico continua no modo `sdk`), o
+gerador visita a home e páginas de produto da loja, lê a vitrine renderizada
+(`data-testid="reco-card"`), decide os cliques com o mesmo modelo de preferência e segue o link de
+clique da loja (`/r/...`), que registra o `reco_click`; compras passam pelo carrinho e checkout da
+loja. Quem avalia o experimento, chama o serviço e emite os eventos é a loja. A `modelVersion`
+impressa no link só serve ao relatório (`users.byVariant`, via `variantModels`), nunca a uma
+decisão (AC-7.3). Como a página não mostra o fallback, `reco.responsesByFallback` traz `unknown`
+(vitrines exibidas) e `omitted` (páginas sem vitrine).
 
 | Campo de `recommendation` | Significado                                                   |
 | ------------------------- | ------------------------------------------------------------- |
@@ -114,6 +123,21 @@ verdade simulada, não uma estimativa). Só o modo `sdk` aceita o cenário (D5).
 O cenário não aceita `effects`. Variáveis: `DATABASE_URL` (obrigatória só aqui) e
 `LEVER_RECOMMENDATION_URL` (padrão `http://localhost:4300`). Em `/metrics`,
 `lever_traffic_reco_responses_total{fallback}`.
+
+## A/A de recomendação (spec 003, 8.5)
+
+`scenarios/reco-aa.json` associa as duas variantes à mesma versão de modelo (`test-v1`, a versão de
+teste registrada por `infra/lakehouse/reco-register-test-models.ts`). No CI,
+`test/reco-aa.test.ts` roda a fase `experiment` com um serviço falso que devolve a mesma lista às
+duas variantes e confere só contagens: trocar as variantes não muda nada que o usuário vê ou faz, e
+as taxas de clique por variante ficam numa faixa fixa para a semente. A análise estatística da
+mesma execução (`ratioDeltaTest` de `@lever/stats`, sem diferença significativa) fica em
+`test/author/reco-aa.author.test.ts` e roda com `npx vitest run --config vitest.author.config.ts`
+quando o autor escrever a estatística.
+
+```bash
+pnpm traffic:run -- --scenario scenarios/reco-aa.json --phase experiment --report /tmp/reco-aa.json
+```
 
 ## A/A, A/B e NFR-003
 

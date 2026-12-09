@@ -27,3 +27,11 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: ['host.docker.internal:3002']
+
+  # services/recommendation running on the host (pnpm --filter @lever/recommendation dev or start),
+  # read by the "Lever / Recomendação" dashboard (spec 003 section 11). Change the port here if you
+  # change RECOMMENDATION_PORT.
+  - job_name: recommendation
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['host.docker.internal:4300']

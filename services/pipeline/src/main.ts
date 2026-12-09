@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 
 import { createDb } from '@lever/db';
 import pino from 'pino';
+import { Pushgateway, Registry } from 'prom-client';
 
 import { extractAuditLog } from './audit-extract.js';
 import { loadPipelineEnv } from './env.js';
+import { createFeatureStatMetrics } from './feature-stats.js';
 import { syncOnlineFeatures } from './features-sync.js';
 import { handleOrdersBatch } from './orders-etl.js';
 import { dbtBuildArgs, dockerStep, drain, runPipeline, sparkJobArgs } from './run.js';
@@ -23,6 +25,8 @@ const { db, close } = createDb(env.DATABASE_URL);
 const s3 = createLakeClient(env);
 const now = () => new Date();
 const bucket = env.LAKE_BUCKET;
+const registry = new Registry();
+const featureStats = createFeatureStatMetrics(registry);
 
 const drained = (result: Awaited<ReturnType<typeof drain>>, what: string) => {
   if (result.bounded) {
@@ -87,6 +91,7 @@ try {
           trino: { url: env.TRINO_URL, user: env.TRINO_USER },
           batchSize: env.FEATURES_SYNC_BATCH_SIZE,
           logger,
+          featureStats,
         }),
       analysis: () => {
         // FR-012: the analysis job belongs to services/analysis (another worktree); this step is
@@ -97,6 +102,16 @@ try {
     },
   });
   exitCode = result.exitCode;
+  if (env.PIPELINE_PUSHGATEWAY_URL !== undefined) {
+    try {
+      await new Pushgateway(env.PIPELINE_PUSHGATEWAY_URL, {}, registry).push({
+        jobName: 'pipeline',
+      });
+    } catch (error) {
+      // The statistics feed a dashboard only: a failed push is reported, the run result stands.
+      logger.error({ err: error }, 'could not push the online feature statistics');
+    }
+  }
 } finally {
   await close();
   s3.destroy();

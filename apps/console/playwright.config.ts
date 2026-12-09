@@ -9,6 +9,8 @@ const { CONSOLE_URL, DECISION_URL, E2E_DATABASE_URL } = await import('./e2e/env'
 
 export default defineConfig({
   testDir: './e2e',
+  // Needs the reco-model end-to-end stack and the author's code: playwright.reco.config.ts.
+  testIgnore: ['reco-results.spec.ts'],
   // The tests share one database and one inbox.
   fullyParallel: false,
   workers: 1,

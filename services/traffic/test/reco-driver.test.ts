@@ -200,11 +200,11 @@ describe('runTraffic with reco-model', () => {
     expect(experiment.injected).toEqual({});
   });
 
-  it('requires --phase, DATABASE_URL and the sdk mode for reco-model', async () => {
+  it('requires --phase, DATABASE_URL and the sdk mode for the reco-model history', async () => {
     const client = new FakeLeverClient(alternate);
     await expect(runTraffic(scenario, 'sdk', deps(client))).rejects.toThrow(/--phase/);
     await expect(runTraffic(scenario, 'store', deps(client), 'history')).rejects.toThrow(
-      /store mode does not support the reco-model scenario/,
+      /history phase runs in sdk mode/,
     );
     await expect(
       runTraffic(
@@ -220,10 +220,10 @@ describe('runTraffic with reco-model', () => {
     ).rejects.toThrow(/DATABASE_URL/);
   });
 
-  it('store mode rejects the reco-model scenario', async () => {
+  it('003/AC-6.5: the reco-model store mode needs LEVER_STORE_URL', async () => {
     await expect(
       runTraffic(scenario, 'store', deps(new FakeLeverClient(alternate)), 'experiment'),
-    ).rejects.toThrow(TrafficRunError);
+    ).rejects.toThrow(/LEVER_STORE_URL/);
   });
 
   it('parses --phase', () => {
