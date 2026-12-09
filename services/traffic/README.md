@@ -100,7 +100,16 @@ reação à lista. Respostas de fallback são tratadas como qualquer lista e con
 `reco.responsesByFallback`; uma falha HTTP ou resposta inválida do serviço encerra a execução.
 O relatório traz `reco.cutoff`: o fim do histórico no relatório de `history` e o início do
 experimento no de `experiment`. Também traz o CTR esperado e a afinidade média por posição (a
-verdade simulada, não uma estimativa). Só o modo `sdk` aceita o cenário (D5).
+verdade simulada, não uma estimativa).
+
+No modo `store` (plan-quality D3, só a fase `experiment`; o histórico continua no modo `sdk`), o
+gerador visita a home e páginas de produto da loja, lê a vitrine renderizada
+(`data-testid="reco-card"`), decide os cliques com o mesmo modelo de preferência e segue o link de
+clique da loja (`/r/...`), que registra o `reco_click`; compras passam pelo carrinho e checkout da
+loja. Quem avalia o experimento, chama o serviço e emite os eventos é a loja. A `modelVersion`
+impressa no link só serve ao relatório (`users.byVariant`, via `variantModels`), nunca a uma
+decisão (AC-7.3). Como a página não mostra o fallback, `reco.responsesByFallback` traz `unknown`
+(vitrines exibidas) e `omitted` (páginas sem vitrine).
 
 | Campo de `recommendation` | Significado                                                   |
 | ------------------------- | ------------------------------------------------------------- |
