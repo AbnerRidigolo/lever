@@ -2,28 +2,28 @@
 
 > **Para agentes:** use a skill `superpowers:subagent-driven-development` (recomendada) ou `superpowers:executing-plans` para executar este plano tarefa a tarefa. Os passos usam caixas (`- [ ]`) para acompanhar o progresso.
 
-| Campo       | Valor |
-| ----------- | ----- |
-| Spec        | `specs/003-recomendacao/spec.md` (aprovada em 04/12/2026; Q10 em 05/12/2026) |
-| Etapa       | `quality-003` (seção 12, ordem 3): k6 da recomendação, E2E de ponta a ponta (AC-6.5), A/A de recomendação, dashboard, medições no README |
-| Status      | Aprovado pelo autor em 09/12/2026 (D1 a D10 como recomendado, inclusive D1) |
+| Campo       | Valor                                                                                                                                                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec        | `specs/003-recomendacao/spec.md` (aprovada em 04/12/2026; Q10 em 05/12/2026)                                                                                                                                                                                   |
+| Etapa       | `quality-003` (seção 12, ordem 3): k6 da recomendação, E2E de ponta a ponta (AC-6.5), A/A de recomendação, dashboard, medições no README                                                                                                                       |
+| Status      | Aprovado pelo autor em 09/12/2026 (D1 a D10 como recomendado, inclusive D1)                                                                                                                                                                                    |
 | Escopo      | `infra/grafana/dashboards`, `infra/k6`, `infra/lakehouse` (script novo), `apps/store/e2e`, `apps/console/e2e`, `services/traffic` (cenários e modo loja, D3), `.github/workflows/ci.yml`, `README.md`; nada em `packages/schemas`/`packages/db`, sem migration |
-| Depende de  | Todas as worktrees de ordem 0 a 2 mescladas (estão em `main`) **e** do código do autor (seção 6) |
-| Desbloqueia | Fechamento da spec 003 |
+| Depende de  | Todas as worktrees de ordem 0 a 2 mescladas (estão em `main`) **e** do código do autor (seção 6)                                                                                                                                                               |
+| Desbloqueia | Fechamento da spec 003                                                                                                                                                                                                                                         |
 
 **Objetivo:** provar a spec 003 de ponta a ponta com o que já existe, deixar pronto (e comprovadamente bloqueado só pelo autor) o que depende do código reservado, e registrar as medições.
 
 ## Estado do repositório (inspecionado em 08/12/2026, `main` = `650fbf3`)
 
-| Peça do autor | Arquivo | Estado |
-| ------------- | ------- | ------ |
-| Two-tower e ranqueador (treino, ONNX, métricas) | `ml/` | **Ausente**: só `ml/README.md` ("Ainda não implementado"). Nem o harness da worktree `ml` existe; não há `pnpm ml:train` |
-| Features de usuário/produto | `data/dbt/models/gold/reco/{user,product}_features.sql` | Stub: `raise_compiler_error('not implemented: reserved for author')` com `features_author_ready=true`; com `false` devolvem vazio |
-| Rótulo de relevância | `data/dbt/macros/reco_relevance.sql` | Stub: devolve `null` |
-| Ranqueamento no serving | `services/recommendation/src/ranking.ts` | Stub (`throw`) |
-| Popularidade | `services/recommendation/src/popularity.ts` | Stub (`throw`) |
-| Estatística da 002 (analisa o `reco-model`) | `packages/stats/src/*.ts` | Stub (9 arquivos) |
-| Atribuição/avaliação de variantes | `packages/evaluation/src/{assignment,evaluation}.ts` | Stub |
+| Peça do autor                                   | Arquivo                                                 | Estado                                                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Two-tower e ranqueador (treino, ONNX, métricas) | `ml/`                                                   | **Ausente**: só `ml/README.md` ("Ainda não implementado"). Nem o harness da worktree `ml` existe; não há `pnpm ml:train`          |
+| Features de usuário/produto                     | `data/dbt/models/gold/reco/{user,product}_features.sql` | Stub: `raise_compiler_error('not implemented: reserved for author')` com `features_author_ready=true`; com `false` devolvem vazio |
+| Rótulo de relevância                            | `data/dbt/macros/reco_relevance.sql`                    | Stub: devolve `null`                                                                                                              |
+| Ranqueamento no serving                         | `services/recommendation/src/ranking.ts`                | Stub (`throw`)                                                                                                                    |
+| Popularidade                                    | `services/recommendation/src/popularity.ts`             | Stub (`throw`)                                                                                                                    |
+| Estatística da 002 (analisa o `reco-model`)     | `packages/stats/src/*.ts`                               | Stub (9 arquivos)                                                                                                                 |
+| Atribuição/avaliação de variantes               | `packages/evaluation/src/{assignment,evaluation}.ts`    | Stub                                                                                                                              |
 
 Já existem e **não** são refeitos aqui: `infra/k6/recommendation.js` (cenários `load` NFR-001 e `reload` NFR-006, da worktree `recommendation`), `infra/k6/README.md`, o dashboard `lever-decision.json` com o teste de nomes de métrica da 001, o cenário `services/traffic/scenarios/reco-model.json` (modo `sdk`), o E2E da vitrine com serviço falso (`apps/store/e2e/recommendations.spec.ts`, `fake-reco.ts`), o E2E do registro no console (`apps/console/e2e/models.spec.ts`), os modelos ONNX de teste escritos à mão (`services/recommendation/test/fixtures/build-models.ts`), a config `vitest.author.config.ts` (testes do autor fora do `pnpm test`) e `data/dbt/scripts/test-reco-gold.sh` (paridade com `RECO_AUTHOR_READY=1`).
 
@@ -65,20 +65,20 @@ Todas as decisões abaixo foram aprovadas pelo autor como recomendado, inclusive
 
 ## 2. Arquivos
 
-| Arquivo | Mudança |
-| ------- | ------- |
-| `infra/grafana/dashboards/lever-recommendation.json` | Novo: `Lever / Recomendação` |
-| `infra/grafana/dashboards/*.test.ts` ou teste existente de nomes de métrica | Estendido para o dashboard novo |
-| `services/pipeline/src/features-sync.ts` (+ métricas) | Só com D1 aprovada |
-| `services/traffic/src/drivers/store.ts`, `services/traffic/test/*` | Modo loja do `reco-model` (D3) e A/A (D7) |
-| `services/traffic/scenarios/reco-aa.json` | Novo (D7) |
-| `services/traffic/test/author/reco-aa.author.test.ts`, `vitest.author.config.ts` do traffic | Novo (D7 ii) |
-| `infra/lakehouse/reco-register-test-models.ts`, `infra/lakehouse/reco-e2e.sh` | Novo (D4, D5) |
-| `apps/console/e2e/reco-results.spec.ts` | Novo, só com `RECO_AUTHOR_READY=1` (D5) |
-| `apps/store/e2e/reco-latency.spec.ts` | Novo (D8) |
-| `infra/k6/README.md` | Seção de execução da recomendação com modelos de teste (D2) |
-| `.github/workflows/ci.yml` | Passo `Reco e2e` no job `pipeline` (D6) |
-| `README.md` | Medições da spec 003 |
+| Arquivo                                                                                     | Mudança                                                     |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `infra/grafana/dashboards/lever-recommendation.json`                                        | Novo: `Lever / Recomendação`                                |
+| `infra/grafana/dashboards/*.test.ts` ou teste existente de nomes de métrica                 | Estendido para o dashboard novo                             |
+| `services/pipeline/src/features-sync.ts` (+ métricas)                                       | Só com D1 aprovada                                          |
+| `services/traffic/src/drivers/store.ts`, `services/traffic/test/*`                          | Modo loja do `reco-model` (D3) e A/A (D7)                   |
+| `services/traffic/scenarios/reco-aa.json`                                                   | Novo (D7)                                                   |
+| `services/traffic/test/author/reco-aa.author.test.ts`, `vitest.author.config.ts` do traffic | Novo (D7 ii)                                                |
+| `infra/lakehouse/reco-register-test-models.ts`, `infra/lakehouse/reco-e2e.sh`               | Novo (D4, D5)                                               |
+| `apps/console/e2e/reco-results.spec.ts`                                                     | Novo, só com `RECO_AUTHOR_READY=1` (D5)                     |
+| `apps/store/e2e/reco-latency.spec.ts`                                                       | Novo (D8)                                                   |
+| `infra/k6/README.md`                                                                        | Seção de execução da recomendação com modelos de teste (D2) |
+| `.github/workflows/ci.yml`                                                                  | Passo `Reco e2e` no job `pipeline` (D6)                     |
+| `README.md`                                                                                 | Medições da spec 003                                        |
 
 ## 3. Tarefas
 
@@ -91,7 +91,7 @@ Cada tarefa é um commit, com teste primeiro (vermelho → verde).
 - [ ] Conferir que o Grafana do compose carrega sem erro (`/api/dashboards/uid/...`).
 - Cobre: seção 11 (dashboard), 003/AC-1.4 (painel de idade).
 
-### T2 — `feat(pipeline): expose online feature mean and stddev for drift` *(D1 aprovada)*
+### T2 — `feat(pipeline): expose online feature mean and stddev for drift` _(D1 aprovada)_
 
 - [ ] Teste (Testcontainers, fake Trino existente): após `features-sync`, `/metrics` tem `lever_reco_online_feature_stat` com média e desvio corretos para as chaves da fixture; nenhuma chave é fixada no código.
 - [ ] Painel de drift no dashboard de T1 e extensão do teste de nomes.
@@ -134,18 +134,18 @@ Cada tarefa é um commit, com teste primeiro (vermelho → verde).
 
 ## 4. Cobertura da spec nesta etapa
 
-| Item | Onde | Estado após esta etapa |
-| ---- | ---- | ---------------------- |
-| 003/AC-6.5 | T3, T5, T6 | Até a gold no CI; console com `RECO_AUTHOR_READY=1` |
-| Seção 8.5 (A/A) | T4 | Contagens no CI; estatística em `test:author` |
-| Seção 11 (dashboard, drift) | T1, T2 | Dashboard completo; drift depende de D1 |
-| 003/AC-1.3 (paridade de ponta a ponta) | T6 | Com o autor (features) |
-| 003/AC-7.3 (modo loja) | T3 | Coberto |
-| NFR-001, NFR-006 | T8 (k6 existente) | Referência agora; oficial com `ranking.ts`/`popularity.ts` |
-| NFR-002 | T7, T8 | Medido |
-| NFR-003, NFR-007 | T8 (testes existentes) | Medido e registrado |
-| NFR-004, NFR-005, US-2 | — | Pendente (autor, `ml`), D9 |
-| FR-011 | T6 | Coberto (passos rodam; features vazias até o autor) |
+| Item                                   | Onde                   | Estado após esta etapa                                     |
+| -------------------------------------- | ---------------------- | ---------------------------------------------------------- |
+| 003/AC-6.5                             | T3, T5, T6             | Até a gold no CI; console com `RECO_AUTHOR_READY=1`        |
+| Seção 8.5 (A/A)                        | T4                     | Contagens no CI; estatística em `test:author`              |
+| Seção 11 (dashboard, drift)            | T1, T2                 | Dashboard completo; drift depende de D1                    |
+| 003/AC-1.3 (paridade de ponta a ponta) | T6                     | Com o autor (features)                                     |
+| 003/AC-7.3 (modo loja)                 | T3                     | Coberto                                                    |
+| NFR-001, NFR-006                       | T8 (k6 existente)      | Referência agora; oficial com `ranking.ts`/`popularity.ts` |
+| NFR-002                                | T7, T8                 | Medido                                                     |
+| NFR-003, NFR-007                       | T8 (testes existentes) | Medido e registrado                                        |
+| NFR-004, NFR-005, US-2                 | —                      | Pendente (autor, `ml`), D9                                 |
+| FR-011                                 | T6                     | Coberto (passos rodam; features vazias até o autor)        |
 
 ## 5. Execução
 
@@ -153,14 +153,14 @@ Ordem: T1 → T2 (se D1) → T3 → T4 → T5 → T6 → T7 → T8. Antes do PR:
 
 ## 6. O que depende do autor
 
-| Bloqueio | Código do autor | Como fica marcado |
-| -------- | --------------- | ----------------- |
-| Caminho do modelo com ranqueamento real (NFR-001/006 oficiais, E2E com recomendações não-fallback) | `ranking.ts`, `popularity.ts` | README "referência"; testes do serviço já em `test/author` |
-| Features online não vazias, paridade (AC-1.3) | `user_features.sql`, `product_features.sql` | `RECO_AUTHOR_READY=1` em `reco-e2e.sh`/`test-reco-gold.sh` |
-| Rótulo do ranqueador | `reco_relevance.sql` | Idem |
-| Modelos v1/v2 reais, NFR-004/005, AC-2.x | `ml/` (nem o harness existe) | Modelos de teste (D4); README "pendente" |
-| Resultado no console, A/A estatístico | `packages/stats` | `RECO_AUTHOR_READY=1`; `test:author` |
-| Atribuição de variante | `packages/evaluation` | Sem ela o SDK devolve o padrão; o E2E até a gold usa o que o gerador da 002 já usa (mesmo bloqueio da 002) |
+| Bloqueio                                                                                           | Código do autor                             | Como fica marcado                                                                                          |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Caminho do modelo com ranqueamento real (NFR-001/006 oficiais, E2E com recomendações não-fallback) | `ranking.ts`, `popularity.ts`               | README "referência"; testes do serviço já em `test/author`                                                 |
+| Features online não vazias, paridade (AC-1.3)                                                      | `user_features.sql`, `product_features.sql` | `RECO_AUTHOR_READY=1` em `reco-e2e.sh`/`test-reco-gold.sh`                                                 |
+| Rótulo do ranqueador                                                                               | `reco_relevance.sql`                        | Idem                                                                                                       |
+| Modelos v1/v2 reais, NFR-004/005, AC-2.x                                                           | `ml/` (nem o harness existe)                | Modelos de teste (D4); README "pendente"                                                                   |
+| Resultado no console, A/A estatístico                                                              | `packages/stats`                            | `RECO_AUTHOR_READY=1`; `test:author`                                                                       |
+| Atribuição de variante                                                                             | `packages/evaluation`                       | Sem ela o SDK devolve o padrão; o E2E até a gold usa o que o gerador da 002 já usa (mesmo bloqueio da 002) |
 
 ## 7. Perguntas para o autor
 
