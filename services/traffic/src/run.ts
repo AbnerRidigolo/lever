@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { createTrafficClient } from './client.js';
 import { RECO_PHASES, runRecoDriver, type RecoPhase } from './drivers/reco.js';
 import { runSdkDriver, TrafficRunError, type DriverClient } from './drivers/sdk.js';
+import { runRecoStoreDriver } from './drivers/reco-store.js';
 import { runStoreDriver, type StoreDriverResult } from './drivers/store.js';
+import type { FetchLike } from './drivers/http.js';
 import type { TrafficEnv } from './env.js';
 import type { TrafficMetrics } from './metrics.js';
 import { loadCatalog as loadCatalogFromDb, type Catalog } from './catalog.js';
@@ -60,6 +62,8 @@ export interface RunDeps {
     ready(options?: { timeoutMs?: number }): Promise<string>;
   };
   storeDriver?: typeof runStoreDriver;
+  /** Store mode of reco-model: the HTTP client of the synthetic browsers (tests use a fake). */
+  storeFetch?: FetchLike;
   /** reco-model: the catalog source; defaults to Postgres at `DATABASE_URL` (D1). */
   loadCatalog?: (env: TrafficEnv) => Promise<Catalog>;
   createRecommendationClient?: (env: TrafficEnv) => RecommendationClient;
@@ -113,20 +117,55 @@ const defaultLoadCatalog = (env: TrafficEnv): Promise<Catalog> => {
   return loadCatalogFromDb(env.DATABASE_URL, env.LEVER_API_KEY);
 };
 
-/** The reco-model scenario: sdk mode only (D5), one phase per run (D4). */
+/**
+ * The reco-model scenario, one phase per run (D4). The history phase runs in sdk mode only (the
+ * store cannot backdate events); the experiment phase runs in sdk mode or against the store's
+ * pages (plan-quality D3).
+ */
 async function runReco(
   scenario: RecoScenario,
   mode: CliArgs['mode'],
   deps: RunDeps,
   phase: RecoPhase | undefined,
 ): Promise<TrafficReport> {
-  if (mode === 'store') {
-    throw new TrafficRunError('store mode does not support the reco-model scenario yet');
-  }
   if (phase === undefined) {
     throw new TrafficRunError('the reco-model scenario needs --phase history|experiment');
   }
   const clock = deps.clock ?? (() => new Date());
+  if (mode === 'store') {
+    if (phase === 'history') {
+      throw new TrafficRunError('the reco-model history phase runs in sdk mode only');
+    }
+    const storeUrl = deps.env.LEVER_STORE_URL;
+    if (storeUrl === undefined)
+      throw new TrafficRunError('LEVER_STORE_URL is required in store mode');
+    const catalog = await (deps.loadCatalog ?? defaultLoadCatalog)(deps.env);
+    const startedAt = clock();
+    const result = await runRecoStoreDriver(scenario, storeUrl, {
+      catalog,
+      ...(deps.storeFetch === undefined ? {} : { fetch: deps.storeFetch }),
+      onUser: (variantKey) => {
+        deps.metrics.users.inc({ variant: variantKey ?? 'none' });
+      },
+    });
+    const finishedAt = clock();
+    deps.logger.info(
+      { phase, omitted: result.showcasesOmitted, ordersPlaced: result.ordersPlaced },
+      'reco-model store run finished',
+    );
+    return buildRecoReport(
+      scenario,
+      phase,
+      result,
+      null,
+      { startedAt, finishedAt },
+      {
+        mode: 'store',
+        responsesByFallback: { unknown: result.tally.sessions, omitted: result.showcasesOmitted },
+        ordersPlaced: result.ordersPlaced,
+      },
+    );
+  }
   const catalog = await (deps.loadCatalog ?? defaultLoadCatalog)(deps.env);
   const recommendations =
     phase === 'experiment'

@@ -30,6 +30,11 @@ export const pipelineEnvSchema = z.object({
   TRINO_USER: z.string().min(1).default('lever-pipeline'),
   /** Rows per upsert batch of the online feature tables (plan-features D5). */
   FEATURES_SYNC_BATCH_SIZE: positiveInt(1000),
+  /**
+   * Prometheus Pushgateway that receives the online feature statistics after a run (plan-quality
+   * D1). The pipeline is a batch job Prometheus cannot scrape; unset, nothing is pushed.
+   */
+  PIPELINE_PUSHGATEWAY_URL: z.url().optional(),
 });
 export type PipelineEnv = z.infer<typeof pipelineEnvSchema>;
 

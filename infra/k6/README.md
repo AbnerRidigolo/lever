@@ -96,6 +96,25 @@ k6 run -e SCENARIO=load infra/k6/recommendation.js
 
 Para a NFR-006, rode `-e SCENARIO=reload` e, durante a fase medida, mude o status de uma versão no registro (por exemplo, promova a versão `in_experiment` no console). O serviço percebe a mudança em até `RECO_REGISTRY_POLL_MS` (5 s) e troca o catálogo sem reiniciar.
 
+### Medição com os modelos de teste (spec 003, `quality-003`)
+
+Enquanto o `ml/` e o código do autor (`ranking.ts`, `popularity.ts`, features) não existem, a medição usa os modelos ONNX de teste ([plano da `quality-003`](../../specs/003-recomendacao/plan-quality.md), D2 e D4). Toda resposta é fallback, então os números são **referência (fallback)**, não a medição oficial:
+
+```bash
+docker compose up -d postgres seaweedfs
+pnpm db:migrate && pnpm db:seed
+pnpm build
+# test-v1 e test-v2 (two-tower + ranqueador), embeddings e associação com o reco-model
+services/recommendation/node_modules/.bin/tsx --env-file-if-exists=.env \
+  infra/lakehouse/reco-register-test-models.ts development in_experiment
+RECOMMENDATION_PORT=4300 LOG_LEVEL=warn pnpm --filter @lever/recommendation start
+export LEVER_API_KEY='<key de development>'
+k6 run -e SCENARIO=load -e MODEL_VERSION=test-v1 infra/k6/recommendation.js
+k6 run -e SCENARIO=reload -e MODEL_VERSION=test-v1 infra/k6/recommendation.js
+```
+
+Na NFR-006, durante a fase medida, mude o status de uma versão de teste em `model_deployments` (por exemplo, `test-v2` para `candidate` e de volta para `in_experiment`); o serviço troca o catálogo em até `RECO_REGISTRY_POLL_MS`. Pela imagem Docker no Linux: `docker run --rm -i --network host -e LEVER_API_KEY grafana/k6:2.2.0 run -e RECOMMENDATION_URL=http://127.0.0.1:4300 -e SCENARIO=load - < infra/k6/recommendation.js`. Os resultados estão no [README da raiz](../../README.md#medições-da-spec-003). Quando o código do autor existir, repita os mesmos comandos depois de `pnpm pipeline:run` (features online) para a medição oficial.
+
 ## Na CI
 
 O k6 não roda na CI (plano, D4): a NFR é medida localmente, e os runners compartilhados dariam resultados instáveis.

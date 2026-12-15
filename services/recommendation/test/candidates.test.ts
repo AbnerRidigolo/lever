@@ -170,7 +170,12 @@ describe('pgvector candidate search', () => {
       const result = await search(wideVersion, query, RECO_CANDIDATES_K);
       found += result.filter((row) => expected.has(row.productId)).length;
     }
-    expect(found / (queries * RECO_CANDIDATES_K)).toBeGreaterThan(0.95);
+    const recall = found / (queries * RECO_CANDIDATES_K);
+    // Logged for the measurements table of the README (NFR-003).
+    console.info(
+      `HNSW recall@${String(RECO_CANDIDATES_K)}: ${recall.toFixed(4)} (${String(queries)} queries)`,
+    );
+    expect(recall).toBeGreaterThan(0.95);
   });
 
   it('NFR-003: p99 of the HNSW query is under 10 ms with 10,000 products', async () => {

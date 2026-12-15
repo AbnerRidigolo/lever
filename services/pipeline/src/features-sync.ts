@@ -4,6 +4,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import pino, { type Logger } from 'pino';
 import { z } from 'zod';
 
+import type { FeatureStatMetrics } from './feature-stats.js';
 import { StepFailedError, type StepOutcome } from './run.js';
 import { queryTrino, type TrinoConfig } from './trino.js';
 
@@ -84,6 +85,8 @@ export interface SyncFeaturesOptions {
   /** Trino catalog and schema of the gold; `lake.gold` in normal runs. */
   goldSchema?: string;
   logger?: Logger;
+  /** Per-feature mean and stddev of the published rows, for the drift panels (plan-quality D1). */
+  featureStats?: FeatureStatMetrics;
 }
 
 /**
@@ -179,6 +182,7 @@ export async function syncOnlineFeatures(options: SyncFeaturesOptions): Promise<
       );
     }
     const written = await upsertOnlineFeatures(options.db, kind, ready, options.batchSize);
+    options.featureStats?.record(kind, ready);
     detail[`${kind}Rows`] = ready.length;
     detail[`${kind}Written`] = written;
     detail[`${kind}Unset`] = unset;

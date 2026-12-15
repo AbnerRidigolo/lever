@@ -103,13 +103,19 @@ export function buildReport(
 export function buildRecoReport(
   scenario: RecoScenario,
   phase: RecoPhase,
-  result: RecoDriverResult,
+  result: Pick<RecoDriverResult, 'usersByVariant' | 'unassignedUsers' | 'tracked' | 'tally'>,
   sdk: LeverEventMetrics | null,
   window: { startedAt: Date; finishedAt: Date },
+  options: {
+    mode?: TrafficReport['mode'];
+    /** Store mode: the fallback is not visible in the page (plan-quality D3). */
+    responsesByFallback?: Record<string, number>;
+    ordersPlaced?: number;
+  } = {},
 ): TrafficReport {
   const { tally } = result;
   return trafficReportSchema.parse({
-    mode: 'sdk',
+    mode: options.mode ?? 'sdk',
     scenario: {
       seed: scenario.seed,
       users: scenario.users,
@@ -124,12 +130,15 @@ export function buildRecoReport(
     },
     events: { tracked: result.tracked },
     sdk,
+    ...(options.ordersPlaced === undefined
+      ? {}
+      : { store: { ordersPlaced: options.ordersPlaced } }),
     reco: {
       phase,
       startedAt: window.startedAt.toISOString(),
       finishedAt: window.finishedAt.toISOString(),
       cutoff: (phase === 'history' ? window.finishedAt : window.startedAt).toISOString(),
-      responsesByFallback: tally.responsesByFallback,
+      responsesByFallback: options.responsesByFallback ?? tally.responsesByFallback,
       sessions: tally.sessions,
       impressions: tally.impressions,
       clicks: tally.clicks,

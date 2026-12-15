@@ -1,8 +1,10 @@
 import { createDb, productFeaturesOnline, userFeaturesOnline, type DbConnection } from '@lever/db';
 import { asc } from 'drizzle-orm';
 import pino from 'pino';
+import { Registry } from 'prom-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
+import { createFeatureStatMetrics } from '../src/feature-stats.js';
 import { latestGoldFeaturesSql, syncOnlineFeatures } from '../src/features-sync.js';
 import { StepFailedError } from '../src/run.js';
 import { closeFakeTrino, fakeTrino } from './fake-trino.js';
@@ -112,6 +114,30 @@ describe('syncOnlineFeatures', () => {
     expect(users.map((r) => [r.environmentId, r.userId, r.features])).toEqual(
       userRows().map(([env, key, , , features]) => [env, key, features]),
     );
+  });
+
+  it('003/section 11 (plan-quality D1): after the load, the metrics have the mean and stddev of the published rows', async () => {
+    const trino = await fakeTrino(goldPages(userRows(), productRows()));
+    const registry = new Registry();
+    await syncOnlineFeatures({
+      db: connection.db,
+      trino: { url: trino.url, user: 'lever-pipeline' },
+      batchSize: 2,
+      logger,
+      featureStats: createFeatureStatMetrics(registry),
+    });
+    const text = await registry.metrics();
+    const stat = (kind: string, feature: string, name: string, env: string) => {
+      const match = new RegExp(
+        `lever_reco_online_feature_stat\\{kind="${kind}",feature="${feature}",stat="${name}",environment_id="${env}"\\} (\\S+)`,
+      ).exec(text);
+      return Number(match?.[1]);
+    };
+    // fixture_a in DEV_ENV: 1.5 and -2.25; fixture_c: 0.333333333333 and 12.
+    expect(stat('user', 'fixture_a', 'mean', DEV_ENV)).toBeCloseTo(-0.375, 9);
+    expect(stat('user', 'fixture_a', 'stddev', DEV_ENV)).toBeCloseTo(1.875, 9);
+    expect(stat('product', 'fixture_c', 'mean', DEV_ENV)).toBeCloseTo(6.1666666666665, 9);
+    expect(stat('product', 'fixture_c', 'stddev', DEV_ENV)).toBeCloseTo(5.8333333333335, 9);
   });
 
   it('features with unset schema version are not published', async () => {

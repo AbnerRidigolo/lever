@@ -60,6 +60,17 @@ async function placeMultiStep(browser: Browser, rng: Rng, valid: boolean): Promi
 }
 
 /**
+ * Opens the checkout, reads the layout the store rendered and places a valid order with it.
+ * True when the store confirmed the order (used by the reco-model store mode, plan-quality D3).
+ */
+export async function placeOrder(browser: Browser, rng: Rng): Promise<boolean> {
+  const checkout = await browser.get('/checkout');
+  const layout = LAYOUT_PATTERN.exec(checkout.html)?.[1] ?? null;
+  if (layout === null) throw new Error('checkout page without a layout');
+  return (layout === 'multi-step' ? placeMultiStep : placeOneStep)(browser, rng, true);
+}
+
+/**
  * Drives synthetic visitors through the store pages (plan-traffic, D1 b). The store evaluates the
  * experiment and emits every event itself; the generator only reads the layout it rendered and
  * decides, from the scenario, whether the visitor completes the order. Revenue comes from the
