@@ -33,8 +33,10 @@ import {
   seedMetrics,
   seedProject,
 } from './data.js';
+import { insertAnalysisFixture } from './analysis-fixtures.js';
 import { generateCatalog } from './catalog.js';
 
+export * from './analysis-fixtures.js';
 export * from './catalog.js';
 export * from './data.js';
 
@@ -63,7 +65,8 @@ const CATALOG_BATCH_SIZE = 500;
  * Inserts the demo project, its environments, an admin, the `new-banner` flag and the
  * `checkout-layout` experiment with its sample-size plan, the demo metrics and their
  * attachment to the experiment, the draft `reco-model` experiment (003/AC-6.4) and the synthetic
- * catalog (003/AC-1.1). Idempotent: rows that already exist are left untouched.
+ * catalog (003/AC-1.1) and one succeeded analysis run of checkout-layout in development with
+ * illustrative results for the agents (004, plan-base D4). Idempotent: rows that already exist are left untouched.
  */
 export async function seed(db: Database): Promise<void> {
   await db.transaction(async (tx) => {
@@ -314,4 +317,7 @@ export async function seed(db: Database): Promise<void> {
         .onConflictDoNothing();
     }
   });
+
+  // Only the clear winner; the other scenarios are for the agents' integration tests (D4).
+  await insertAnalysisFixture(db, 'clearWinner');
 }

@@ -3,7 +3,16 @@ export { dbEnvSchema, loadDbEnv, type DbEnv } from './env.js';
 export * as schema from './schema/index.js';
 export * from './schema/index.js';
 export { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
-export { seed } from './seed/index.js';
+export {
+  ANALYSIS_FIXTURE_IDS,
+  ANALYSIS_FIXTURE_SCENARIOS,
+  analysisFixtures,
+  insertAnalysisFixture,
+  SEED_IDS,
+  seed,
+  type AnalysisFixture,
+  type AnalysisFixtureScenario,
+} from './seed/index.js';
 export {
   API_KEY_PATTERN,
   API_KEY_PREFIX_LENGTH,
