@@ -6,7 +6,7 @@
 | ----------- | ----- |
 | Spec        | `specs/004-agentes/spec.md` (aprovada em 23/12/2026, Q1 a Q13 como recomendado) |
 | Etapa       | `base-004` (seção 13, ordem 0): contratos dos agentes, tabelas `agent_*`, checkpoints do LangGraph, papel `lever_agents`, seed de resultados de exemplo |
-| Status      | Rascunho, aguardando aprovação do autor (D1 a D10) |
+| Status      | Aprovado em 23/12/2026: D1 a D10 como recomendado; T2 e T3 num commit só |
 | Escopo      | `packages/schemas`, `packages/db` (schema, migration `0006`, seed, CLI, testes) e `.env.example` |
 | Depende de  | Spec 003 mesclada (migration `0005`, `model_versions`, `experiment_variant_models`) |
 | Desbloqueia | `agents-core` e `console-004` (ordem 1/2), que não tocam em `packages/schemas`, `packages/db` nem criam migration |
@@ -46,7 +46,9 @@ Esta etapa cobre a parte de dados de 004/AC-1.2, AC-1.6, AC-1.7, AC-2.1, AC-3.3,
 
 ---
 
-## 1. Decisões que preciso que você aprove
+## 1. Decisões
+
+> **Aprovadas pelo autor em 23/12/2026:** D1 a D10 com a recomendação de cada uma (inclusive o `DELETE` nas tabelas de checkpoint da D2 e a `0006` única com o papel, T4). T2 e T3 viram **um commit só**, para que todo commit passe nos testes.
 
 - **D1 — Origem, versão e lugar do DDL do checkpoint (Q8).**
   - (a) Copiar o estado final das seis migrações do `@langchain/langgraph-checkpoint-postgres@1.2.0` para a `0006`, num schema Postgres `langgraph` (o `PostgresSaver` aceita `{ schema: 'langgraph' }`), declarar as tabelas no Drizzle com `pgSchema('langgraph')` (para o snapshot do kit conhecê-las e nunca propor `DROP`) e inserir `v = 0..5` em `langgraph.checkpoint_migrations`. A versão fica fixada em `services/agents` (exata, sem `^`) pela `agents-core`; subir de versão exige migration nova que reproduza as migrações internas novas.
@@ -108,7 +110,11 @@ Cada tarefa vira um commit em Conventional Commits, escrita teste primeiro (verm
   - `004/NFR-004: per run budgets are 30k/4k tokens for reports and 15k/2k for chat`
 - [ ] `npx vitest run` e `npx tsc --noEmit` em `packages/schemas`; commitar.
 
-### T2 — `feat(db): add agent runs, reports, conversations, messages and action requests`
+### T2 + T3 (um commit) — `feat(db): add agent tables, langgraph checkpoint tables and migration 0006`
+
+> Aprovado em 23/12/2026: T2 e T3 saem juntas num commit sempre verde.
+
+#### T2 — tabelas `agent_*`
 
 - [ ] `schema/agents.ts` com `id()` e `timestamps` de `columns.ts`; enums `agent_run_kind`, `agent_run_status`, `agent_run_outcome`, `agent_message_role`, `action_request_kind`, `action_request_reason`, `action_request_status`; FKs com `ON DELETE CASCADE` para projeto/ambiente/experimento e `RESTRICT` para `agent_run_id`; índices parciais e `CHECK`s das D5, D6, D7, D9.
 - [ ] Ainda **sem** gerar migration (sai na T3, junto com o checkpoint, para ficar uma só).
@@ -125,7 +131,7 @@ Cada tarefa vira um commit em Conventional Commits, escrita teste primeiro (verm
   - `004/AC-4.2: approved or rejected requests require decided_at`
   - `004/AC-5.5: messages belong to a conversation of one user and experiment`
 
-### T3 — `feat(db): add langgraph checkpoint tables and migration 0006`
+#### T3 — checkpoint do LangGraph e migration `0006`
 
 - [ ] `schema/langgraph.ts` (D1); `pnpm --filter @lever/db db:generate` → `0006_phase4_agents.sql`.
 - [ ] Editar a `0006` só para: `ALTER TYPE "public"."audit_resource_type" ADD VALUE 'agent_action_request'` (se o kit não emitir), `INSERT INTO "langgraph"."checkpoint_migrations" (v) VALUES (0),(1),(2),(3),(4),(5)`.
@@ -203,6 +209,8 @@ Cada tarefa vira um commit em Conventional Commits, escrita teste primeiro (verm
 - Dashboard e métricas (`quality-004`).
 
 ## 6. Perguntas para o autor
+
+> Respondidas em 23/12/2026: todas como recomendado (D1, D2 com `DELETE`, D4 com três cenários, D5/D6 aprovadas) e T2+T3 num commit só.
 
 1. **D1:** schema `langgraph` separado e DDL fixado na 1.2.0, com `checkpoint_migrations` pré-preenchida, está bom?
 2. **D2:** aceita o `DELETE` nas tabelas de checkpoint (desvio da 7.1) e a lista de tabelas legíveis, que exclui `users`, `audit_log` e `store_orders`?
