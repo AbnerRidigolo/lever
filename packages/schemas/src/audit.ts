@@ -12,6 +12,7 @@ export const AUDIT_RESOURCE_TYPES = [
   'api_key',
   'metric',
   'model_version',
+  'agent_action_request',
 ] as const;
 export const auditResourceTypeSchema = z.enum(AUDIT_RESOURCE_TYPES);
 export type AuditResourceType = z.infer<typeof auditResourceTypeSchema>;
