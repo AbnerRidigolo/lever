@@ -163,3 +163,49 @@ CREATE INDEX "agent_runs_environment_id_idx" ON "agent_runs" USING btree ("envir
 -- Hand-written (plan-base D1): mark the six internal migrations of
 -- @langchain/langgraph-checkpoint-postgres 1.2.0 as applied, so an accidental setup() is a no-op.
 INSERT INTO "langgraph"."checkpoint_migrations" ("v") VALUES (0), (1), (2), (3), (4), (5);
+--> statement-breakpoint
+-- Hand-written (plan-base D2): role of services/agents. NOLOGIN; the login role is created by
+-- `pnpm --filter @lever/db db:agents-login` (D3). Explicit grants per table, no ALL TABLES nor
+-- default privileges, so a new table is never visible by accident (FR-007, AC-4.5, NFR-007).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lever_agents') THEN
+    CREATE ROLE lever_agents NOLOGIN;
+  END IF;
+END
+$$;
+--> statement-breakpoint
+GRANT USAGE ON SCHEMA "public", "langgraph" TO lever_agents;
+--> statement-breakpoint
+GRANT SELECT ON
+  "public"."projects",
+  "public"."project_members",
+  "public"."environments",
+  "public"."experiments",
+  "public"."experiment_variants",
+  "public"."experiment_environments",
+  "public"."metrics",
+  "public"."experiment_metrics",
+  "public"."analysis_runs",
+  "public"."experiment_results",
+  "public"."srm_checks",
+  "public"."model_versions",
+  "public"."model_deployments",
+  "public"."experiment_variant_models"
+TO lever_agents;
+--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE ON
+  "public"."agent_runs",
+  "public"."agent_reports",
+  "public"."agent_conversations",
+  "public"."agent_messages",
+  "public"."agent_action_requests"
+TO lever_agents;
+--> statement-breakpoint
+-- DELETE too: PostgresSaver uses it in deleteThread and pruning (approved deviation from 7.1).
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  "langgraph"."checkpoint_migrations",
+  "langgraph"."checkpoints",
+  "langgraph"."checkpoint_blobs",
+  "langgraph"."checkpoint_writes"
+TO lever_agents;

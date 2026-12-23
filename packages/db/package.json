@@ -21,7 +21,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env dist/cli/migrate.js",
-    "db:seed": "node --env-file-if-exists=../../.env dist/cli/seed.js"
+    "db:seed": "node --env-file-if-exists=../../.env dist/cli/seed.js",
+    "db:agents-login": "node --env-file-if-exists=../../.env dist/cli/agents-login.js"
   },
   "dependencies": {
     "@lever/schemas": "workspace:*",

@@ -12,3 +12,10 @@ export {
   isApiKeyFormat,
   type GeneratedApiKey,
 } from './api-keys.js';
+export {
+  AGENTS_ROLE,
+  agentsLoginEnvSchema,
+  ensureAgentsLogin,
+  parseAgentsLogin,
+  type AgentsLoginCredentials,
+} from './agents-login.js';
