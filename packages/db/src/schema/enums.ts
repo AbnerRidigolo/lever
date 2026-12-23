@@ -1,4 +1,12 @@
 import {
+  ACTION_REQUEST_KINDS,
+  ACTION_REQUEST_REASONS,
+  ACTION_REQUEST_STATUSES,
+  AGENT_MESSAGE_ROLES,
+  AGENT_REPORT_STATUSES,
+  AGENT_RUN_KINDS,
+  AGENT_RUN_OUTCOMES,
+  AGENT_RUN_STATUSES,
   ANALYSIS_RUN_STATUSES,
   AUDIT_ACTIONS,
   AUDIT_RESOURCE_TYPES,
@@ -33,3 +41,11 @@ export const resultMethodEnum = pgEnum('result_method', RESULT_METHODS);
 export const storeOrderStatusEnum = pgEnum('store_order_status', STORE_ORDER_STATUSES);
 export const modelKindEnum = pgEnum('model_kind', MODEL_KINDS);
 export const modelStatusEnum = pgEnum('model_status', MODEL_STATUSES);
+export const agentRunKindEnum = pgEnum('agent_run_kind', AGENT_RUN_KINDS);
+export const agentRunStatusEnum = pgEnum('agent_run_status', AGENT_RUN_STATUSES);
+export const agentRunOutcomeEnum = pgEnum('agent_run_outcome', AGENT_RUN_OUTCOMES);
+export const agentReportStatusEnum = pgEnum('agent_report_status', AGENT_REPORT_STATUSES);
+export const agentMessageRoleEnum = pgEnum('agent_message_role', AGENT_MESSAGE_ROLES);
+export const actionRequestKindEnum = pgEnum('action_request_kind', ACTION_REQUEST_KINDS);
+export const actionRequestReasonEnum = pgEnum('action_request_reason', ACTION_REQUEST_REASONS);
+export const actionRequestStatusEnum = pgEnum('action_request_status', ACTION_REQUEST_STATUSES);
