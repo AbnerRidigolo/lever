@@ -61,6 +61,31 @@ export async function ensureAgentsLogin(
     if (existing?.privileged === true) {
       throw new Error(`role ${user} is privileged and cannot be the agents login`);
     }
+    if (existing !== undefined) {
+      // Only a dedicated role may be reused: owning objects or other memberships would widen
+      // the agents' access beyond lever_agents (AC-4.5).
+      const [usage] = await tx.execute<{ owns: boolean; other_roles: boolean }>(sql`
+        SELECT
+          EXISTS (SELECT 1 FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = ${user})
+          OR EXISTS (SELECT 1 FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE r.rolname = ${user})
+          OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner WHERE r.rolname = ${user})
+          OR EXISTS (SELECT 1 FROM pg_type t JOIN pg_roles r ON r.oid = t.typowner WHERE r.rolname = ${user})
+          OR EXISTS (SELECT 1 FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba WHERE r.rolname = ${user})
+            AS owns,
+          EXISTS (
+            SELECT 1 FROM pg_auth_members m
+            JOIN pg_roles member ON member.oid = m.member
+            JOIN pg_roles grp ON grp.oid = m.roleid
+            WHERE member.rolname = ${user} AND grp.rolname <> ${AGENTS_ROLE}
+          ) AS other_roles
+      `);
+      if (usage?.owns === true) {
+        throw new Error(`role ${user} owns database objects and cannot be the agents login`);
+      }
+      if (usage?.other_roles === true) {
+        throw new Error(`role ${user} is a member of other roles and cannot be the agents login`);
+      }
+    }
     const verb = existing === undefined ? 'CREATE' : 'ALTER';
     await tx.execute(
       sql.raw(

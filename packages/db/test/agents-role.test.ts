@@ -351,4 +351,38 @@ describe('agents login', () => {
       password: "it's@secret",
     });
   });
+
+  it('004/AC-4.5: agents-login refuses an existing role that owns objects', async () => {
+    const user = `agents_owner_${Date.now()}`;
+    await db.execute(sql.raw(`CREATE ROLE "${user}" LOGIN`));
+    await db.execute(sql.raw(`CREATE TABLE "public"."${user}_t" (id int)`));
+    await db.execute(sql.raw(`ALTER TABLE "public"."${user}_t" OWNER TO "${user}"`));
+    try {
+      await expect(ensureAgentsLogin(db, { user, password: 'fictitious-pw' })).rejects.toThrow(
+        /owns database objects/,
+      );
+    } finally {
+      await db.execute(sql.raw(`DROP TABLE "public"."${user}_t"`));
+      await db.execute(sql.raw(`DROP ROLE "${user}"`));
+    }
+  });
+
+  it('004/AC-4.5: agents-login refuses an existing role that is a member of other roles', async () => {
+    const user = `agents_member_${Date.now()}`;
+    const group = `${user}_group`;
+    await db.execute(sql.raw(`CREATE ROLE "${group}" NOLOGIN`));
+    await db.execute(sql.raw(`CREATE ROLE "${user}" LOGIN IN ROLE "${group}"`));
+    try {
+      await expect(ensureAgentsLogin(db, { user, password: 'fictitious-pw' })).rejects.toThrow(
+        /member of other roles/,
+      );
+      const [member] = await db.execute<{ member: boolean }>(
+        sql`SELECT pg_has_role(${user}, ${AGENTS_ROLE}, 'MEMBER') AS member`,
+      );
+      expect(member?.member).toBe(false);
+    } finally {
+      await db.execute(sql.raw(`DROP ROLE "${user}"`));
+      await db.execute(sql.raw(`DROP ROLE "${group}"`));
+    }
+  });
 });
