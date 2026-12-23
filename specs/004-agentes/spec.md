@@ -2,7 +2,7 @@
 
 | Campo         | Valor |
 | ------------- | ----- |
-| Status        | **Rascunho — aguardando aprovação** |
+| Status        | **Aprovada em 23/12/2026** |
 | Fase          | 4 de 5 |
 | Depende de    | Spec 002 concluída **com a estatística do autor implementada** em `packages/stats` e o job de análise gravando `experiment_results`, `srm_checks` e `analysis_runs` (hoje `packages/stats` só tem assinaturas e `services/analysis` ainda não existe; ver Q10). Spec 003 concluída (experimento `reco-model` e registro de modelos) |
 | Pronta quando | no console, o experimento `reco-model` mostra um parecer escrito pelo agente analista em que todo número citado vem dos resultados gravados pela estatística do autor, e o agente guardião abre um pedido de rollback quando uma métrica de proteção piora de forma significativa, que só é executado após aprovação humana |
@@ -203,13 +203,14 @@ Não há ferramenta que calcule. Comparações (maior, menor, dentro do interval
 
 **Toda a estatística continua do autor** (`packages/stats`, spec 002). Os agentes não implementam, reimplementam nem aproximam nenhum cálculo estatístico; isso é garantido pela US-2.
 
-Esta spec **não decide** se alguma parte dos agentes é do autor; a proposta está na Q5. Enquanto não houver decisão, a tabela abaixo lista as candidatas, e o agente de código as implementa normalmente **só depois** da resposta à Q5.
+Decidido na Q5: ficam com o autor **só** as regras de decisão e o gabarito do eval set. Prompts e grafos são do agente de código, revisados pelo autor.
 
-| Candidata                                                     | Onde                                         | Se for do autor, o agente entrega |
-| ------------------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
-| Regras de decisão da `recommendation` (AC-1.3) e do guardião (AC-3.2) | `services/agents/src/rules.ts`               | Assinatura, tipos, testes a partir dos AC |
-| Prompts de sistema do analista e do guardião (tom, estrutura do parecer) | `services/agents/src/prompts/`               | Prompts provisórios marcados, eval set |
-| Gabarito do eval set (o que é um parecer correto)              | `services/agents/evals/cases/*.json`         | Harness, formato e casos de exemplo |
+| Parte                                                         | Onde                                 | O agente de código entrega |
+| ------------------------------------------------------------- | ------------------------------------ | -------------------------- |
+| Regras de decisão da `recommendation` (AC-1.3) e do guardião (AC-3.2) | `services/agents/src/rules.ts`       | Assinatura com `throw new Error('not implemented: reserved for author')`, tipos, testes a partir dos AC e o código ao redor |
+| Gabarito do eval set (o que é um parecer correto)              | `services/agents/evals/cases/*.json` | Harness, formato (schema Zod) e casos de exemplo marcados como provisórios; o `expected` de cada caso é escrito pelo autor |
+
+Não são do autor (revisados por ele no PR): prompts de sistema (`services/agents/src/prompts/`), grafos, ferramentas, verificador de grounding e orçamento.
 
 ## 10. Contratos
 
@@ -260,7 +261,7 @@ Pedidos de ação são lidos e decididos pelo console direto no banco (Server Ac
 | ----- | --------------- | ------ | ---- | ---------- |
 | 0     | `base-004`      | `packages/schemas` (`agents.ts`), `packages/db` (tabelas da 7.1, papel `lever_agents`, checkpoints, `audit_resource_type`), migration `0006`, seed de resultados de exemplo, `.env.example` | Agente, revisado pelo autor | Aprovação da spec; Q1, Q2, Q8 |
 | 1     | `agents-core`   | `services/agents`: Fastify, auth, `LlmClient` (real/falso/gravado), ferramentas, grounding, orçamento, métricas, OTel | Agente | `base-004` |
-| 2     | `agents-graphs` | Grafos report, guardian e chat; regras; prompts; eval set e harness | Agente; partes da seção 9 conforme Q5 | `agents-core` |
+| 2     | `agents-graphs` | Grafos report, guardian e chat; regras; prompts; eval set e harness | Agente; `rules.ts` e gabarito do eval set pelo autor (seção 9) | `agents-core` |
 | 2     | `analysis-hook` | Chamada do job de análise ao guardião ao fim de cada execução | Agente | `agents-core` e o job de análise existir (Q10) |
 | 2     | `console-004`   | Aba "Parecer", chat (SSE), fila de aprovações e Server Action de rollback | Agente | `base-004` (pode usar o serviço com LLM falso) |
 | 3     | `quality-004`   | E2E de ponta a ponta, eval `live` documentado, dashboard, medições de NFR no README | Agente, revisado pelo autor | todas, estatística do autor pronta |
@@ -275,20 +276,22 @@ A worktree 0 termina antes das demais e é a única que cria migration. `console
 | ADR-017 | Agentes podem agir? | Só propõem; a execução é do console com usuário humano e auditoria; papel de banco sem escrita |
 | ADR-018 | Provedor de LLM e abstração | Interface `LlmClient` com implementação Claude (Q1) e falsa/gravada para testes |
 
-## 15. Questões em aberto
+## 15. Decisões resolvidas
 
-| #   | Questão | Recomendação |
-| --- | ------- | ------------ |
-| Q1  | Qual provedor e modelos? | Anthropic Claude via `@langchain/anthropic`: `claude-sonnet-5-5` para parecer e chat, `claude-haiku-5-5` para o supervisor e a justificativa do guardião, `claude-opus-5-5` só no `eval:live` como juiz opcional. Modelo configurável por variável de ambiente. |
-| Q2  | Como lidar com as chaves? | `ANTHROPIC_API_KEY` só no ambiente, validada por Zod no boot; `.env.example` com valor fictício; CI sem chave (só gravações); `eval:live` roda localmente ou em job manual com segredo do GitHub. |
-| Q3  | Onde o console mostra os resultados? | Aba "Parecer" na página `experiments/[id]/results` (ao lado da tabela, com citações que destacam a célula), chat num painel lateral da mesma página, e nova página `projects/[slug]/approvals` para a fila. |
-| Q4  | Os agentes só explicam ou também propõem ações? | Guardião propõe só `rollback` (com aprovação humana obrigatória, como a ideação pede); analista só explica e sugere `recommendation`, sem criar pedido de promoção de modelo nem de encerramento nesta fase. Promoção sugerida fica para spec futura. |
-| Q5  | Alguma parte dos agentes é reservada ao autor? | Recomendo reservar ao autor **só as regras de decisão** (`rules.ts`, AC-1.3 e AC-3.2), porque são interpretação estatística, e o **gabarito do eval set**. Prompts e grafos ficam com o agente de código, revisados pelo autor. Decisão do autor. |
-| Q6  | Como avaliar? | Eval set de ~20 cenários com gabarito, métricas objetivas (acerto da `recommendation`, grounding, recusa) e, opcional, juiz LLM só para clareza do texto, nunca como critério de aceite. CI com gravações; `eval:live` antes de mudar prompt ou modelo. |
-| Q7  | LangSmith nesta fase? | Não; tracing via OTel local (Tempo) e evals no repositório, para manter CI sem credenciais e custo zero (mesma lógica da ADR-006). Avaliar na 005. |
-| Q8  | Checkpoints do LangGraph: tabelas do pacote ou nossas? | Usar o checkpointer Postgres oficial, mas criar as tabelas pela migration em `packages/db` (copiando o DDL da versão fixada) e desligar o `setup()` automático. |
-| Q9  | Agentes leem a gold (Trino) também? | Não nesta fase: só os resultados no Postgres. Ler a gold abriria cálculo ad hoc e text-to-SQL. |
-| Q10 | A spec 002 ainda não tem `services/analysis` nem a estatística implementada no repositório. A 004 espera? | Sim para `analysis-hook` e `quality-004`; as demais worktrees avançam com resultados fixos no seed (sem depender de `packages/stats`). |
-| Q11 | Disparo automático do parecer após cada análise? | Não por padrão (custo); parecer sob demanda do editor e guardião automático. Opção por projeto em spec futura. |
-| Q12 | Idioma dos pareceres | Português, fixo nesta fase. |
-| Q13 | Orçamento padrão de US$ 2/dia por projeto e expiração de pedidos em 72 h estão bons? | Sim como padrão, configuráveis por variável de ambiente. |
+Todas aprovadas pelo autor em 23/12/2026 com a recomendação original. Os IDs Q1 a Q13 ficam como referência para planos e ADRs.
+
+| #   | Questão | Decisão | Onde se reflete |
+| --- | ------- | ------- | --------------- |
+| Q1  | Provedor e modelos | Anthropic Claude via `@langchain/anthropic`: `claude-sonnet-5-5` para parecer e chat, `claude-haiku-5-5` para o supervisor e a justificativa do guardião, `claude-opus-5-5` só no `eval:live` como juiz opcional; modelo configurável por variável de ambiente | FR-012, ADR-018 |
+| Q2  | Chaves | `ANTHROPIC_API_KEY` só no ambiente, validada por Zod no boot; `.env.example` com valor fictício; CI sem chave (só gravações); `eval:live` local ou em job manual com segredo do GitHub | 8.3, FR-011 |
+| Q3  | Onde o console mostra | Aba "Parecer" em `experiments/[id]/results` (citações destacam a célula), chat em painel lateral da mesma página e página `projects/[slug]/approvals` para a fila | FR-009, US-4 |
+| Q4  | Explicar ou propor ações | Guardião propõe só `rollback`, com aprovação humana; analista só explica e sugere `recommendation`; promoção sugerida fica para spec futura | Escopo, US-3, ADR-017 |
+| Q5  | Partes do autor | Só as regras de decisão (`rules.ts`, AC-1.3 e AC-3.2) e o gabarito do eval set; prompts e grafos com o agente de código, revisados pelo autor | Seção 9, seção 13 |
+| Q6  | Como avaliar | Eval set de ~20 cenários com gabarito e métricas objetivas; juiz LLM opcional só para clareza, nunca critério de aceite; CI com gravações, `eval:live` antes de mudar prompt ou modelo | FR-011, NFR-005, NFR-006 |
+| Q7  | LangSmith | Não nesta fase; tracing via OTel local (Tempo) e evals no repositório. Avaliar na 005 | Escopo, NFR-008 |
+| Q8  | Checkpoints do LangGraph | Checkpointer Postgres oficial, com as tabelas criadas pela migration em `packages/db` (DDL copiado da versão fixada) e `setup()` automático desligado | 7.1, FR-008 |
+| Q9  | Ler a gold | Não: só os resultados no Postgres | 7.2, 8.2 |
+| Q10 | Esperar a estatística da 002 | Sim para `analysis-hook` e `quality-004`; as demais avançam com resultados fixos no seed | Seção 13 |
+| Q11 | Parecer automático após análise | Não por padrão; parecer sob demanda do editor e guardião automático | US-1, US-3 |
+| Q12 | Idioma | Português, fixo nesta fase | US-1 |
+| Q13 | Orçamento e expiração | US$ 2/dia por projeto e expiração em 72 h como padrão, configuráveis por variável de ambiente | NFR-004, AC-4.6 |
