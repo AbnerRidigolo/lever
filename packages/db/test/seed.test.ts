@@ -8,10 +8,12 @@ import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  analysisRuns,
   auditLog,
   environments,
   experimentEnvironments,
   experimentMetrics,
+  experimentResults,
   experiments,
   experimentVariants,
   flagEnvironments,
@@ -22,6 +24,7 @@ import {
   modelVersions,
   projectMembers,
   projects,
+  srmChecks,
   users,
 } from '../src/schema/index.js';
 import { SEED_IDS, seed } from '../src/seed/index.js';
@@ -252,6 +255,9 @@ describe('seed', () => {
       auditLog,
       modelVersions,
       experimentVariantModels,
+      analysisRuns,
+      experimentResults,
+      srmChecks,
     ] as const;
     const countAll = () =>
       Promise.all(tables.map(async (table) => (await db.select({ n: count() }).from(table))[0]?.n));

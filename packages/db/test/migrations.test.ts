@@ -22,6 +22,11 @@ describe('migrations', () => {
     `);
     expect(rows.map((row) => row.table_name)).toEqual([
       'accounts',
+      'agent_action_requests',
+      'agent_conversations',
+      'agent_messages',
+      'agent_reports',
+      'agent_runs',
       'analysis_runs',
       'api_keys',
       'audit_log',
@@ -61,7 +66,7 @@ describe('migrations', () => {
         AND table_name NOT IN ('accounts', 'sessions', 'verification_tokens')
       GROUP BY table_name
     `);
-    expect(rows).toHaveLength(26);
+    expect(rows).toHaveLength(31);
     for (const row of rows) {
       expect(row.columns, row.table_name).toEqual(
         expect.arrayContaining(['id', 'created_at', 'updated_at']),
@@ -114,6 +119,51 @@ describe('migrations', () => {
         sql`SELECT count(*) FROM pg_extension WHERE extname = 'vector'`,
       );
       expect(Number(after[0]?.count)).toBe(1);
+    } finally {
+      await upgrade.close();
+      await db.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`));
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('004/AC-5.5: migrating from 0005 to 0006 keeps existing data and creates the agent tables', async () => {
+    const name = `upgrade_0006_${Date.now()}`;
+    await db.execute(sql.raw(`CREATE DATABASE ${name}`));
+    const url = new URL(inject('databaseUrl'));
+    url.pathname = `/${name}`;
+    const upgrade = createDb(url.toString(), { maxConnections: 1 });
+    const folder = await mkdtemp(join(tmpdir(), 'lever-migrations-'));
+    try {
+      await cp(MIGRATIONS_FOLDER, folder, { recursive: true });
+      const journalPath = join(folder, 'meta', '_journal.json');
+      const journal = JSON.parse(await readFile(journalPath, 'utf8')) as {
+        entries: { idx: number }[];
+      };
+      journal.entries = journal.entries.filter((entry) => entry.idx <= 5);
+      await writeFile(journalPath, JSON.stringify(journal));
+      await migrate(upgrade.db, { migrationsFolder: folder });
+      await upgrade.db.insert(projects).values({ name: 'Upgrade', slug: 'upgrade-0006' });
+
+      await runMigrations(upgrade.db);
+
+      const rows = await upgrade.db.select().from(projects);
+      expect(rows.map((row) => row.slug)).toEqual(['upgrade-0006']);
+      const tables = await upgrade.db.execute<{ name: string }>(sql`
+        SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
+        WHERE table_name LIKE 'agent_%' OR table_schema = 'langgraph'
+        ORDER BY 1
+      `);
+      expect(tables.map((row) => row.name)).toEqual([
+        'langgraph.checkpoint_blobs',
+        'langgraph.checkpoint_migrations',
+        'langgraph.checkpoint_writes',
+        'langgraph.checkpoints',
+        'public.agent_action_requests',
+        'public.agent_conversations',
+        'public.agent_messages',
+        'public.agent_reports',
+        'public.agent_runs',
+      ]);
     } finally {
       await upgrade.close();
       await db.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`));
