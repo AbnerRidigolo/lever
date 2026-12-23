@@ -2,14 +2,14 @@
 
 > **Para agentes:** use a skill `superpowers:subagent-driven-development` (recomendada) ou `superpowers:executing-plans` para executar este plano tarefa a tarefa. Os passos usam caixas (`- [ ]`) para acompanhar o progresso.
 
-| Campo       | Valor |
-| ----------- | ----- |
-| Spec        | `specs/004-agentes/spec.md` (aprovada em 23/12/2026, Q1 a Q13 como recomendado) |
+| Campo       | Valor                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec        | `specs/004-agentes/spec.md` (aprovada em 23/12/2026, Q1 a Q13 como recomendado)                                                                         |
 | Etapa       | `base-004` (seção 13, ordem 0): contratos dos agentes, tabelas `agent_*`, checkpoints do LangGraph, papel `lever_agents`, seed de resultados de exemplo |
-| Status      | Aprovado em 23/12/2026: D1 a D10 como recomendado; T2 e T3 num commit só |
-| Escopo      | `packages/schemas`, `packages/db` (schema, migration `0006`, seed, CLI, testes) e `.env.example` |
-| Depende de  | Spec 003 mesclada (migration `0005`, `model_versions`, `experiment_variant_models`) |
-| Desbloqueia | `agents-core` e `console-004` (ordem 1/2), que não tocam em `packages/schemas`, `packages/db` nem criam migration |
+| Status      | Aprovado em 23/12/2026: D1 a D10 como recomendado; T2 e T3 num commit só                                                                                |
+| Escopo      | `packages/schemas`, `packages/db` (schema, migration `0006`, seed, CLI, testes) e `.env.example`                                                        |
+| Depende de  | Spec 003 mesclada (migration `0005`, `model_versions`, `experiment_variant_models`)                                                                     |
+| Desbloqueia | `agents-core` e `console-004` (ordem 1/2), que não tocam em `packages/schemas`, `packages/db` nem criam migration                                       |
 
 **Objetivo:** deixar prontos, num único PR, os contratos Zod e as tabelas de que `services/agents` e o console precisam:
 
@@ -71,20 +71,20 @@ Esta etapa cobre a parte de dados de 004/AC-1.2, AC-1.6, AC-1.7, AC-2.1, AC-3.3,
 
 ## 2. Arquivos
 
-| Arquivo | Responsabilidade |
-| ------- | ---------------- |
-| `packages/schemas/src/agents.ts` (novo) | Enums, `citationSchema`, `CITATION_FIELDS`, `agentReportSchema`, `ruleOverrideSchema`, `createReportRequestSchema`, `guardianRunRequestSchema`, `chatMessageRequestSchema`, `chatStreamEventSchema`, `actionRequestSchema`, `decideActionRequestSchema`, constantes de orçamento |
-| `packages/schemas/src/agents.test.ts` (novo) | Testes dos contratos |
-| `packages/schemas/src/{audit,errors,index}.ts` | `agent_action_request`, `no_analysis_run`, `budget_exhausted` (D7, D8), exports |
-| `packages/db/src/schema/agents.ts` (novo) | As cinco tabelas `agent_*` (D5, D6, D7, D9) |
-| `packages/db/src/schema/langgraph.ts` (novo) | `pgSchema('langgraph')` e as quatro tabelas do checkpointer (D1) |
-| `packages/db/src/schema/{enums,relations,index}.ts` | Enums novos, relações, exports |
-| `packages/db/migrations/0006_phase4_agents.sql`, `meta/**` | Migration gerada + papel, grants e `checkpoint_migrations` (D1, D2) |
-| `packages/db/src/cli/agents-login.ts` (novo), `package.json` | CLI `db:agents-login` (D3) |
-| `packages/db/src/seed/{analysis-fixtures,data,index}.ts` | Fixtures de resultados e seed (D4) |
-| `packages/db/test/{agents,langgraph-checkpoint,agents-role,analysis-fixtures,migrations,seed}.test.ts` | Integração com Testcontainers |
-| `packages/db/test/fixtures/langgraph-checkpoint-postgres-1.2.0.sql` (novo) | As seis instruções do pacote, para comparação (D1) |
-| `.env.example` | Variáveis da D10 |
+| Arquivo                                                                                                | Responsabilidade                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/schemas/src/agents.ts` (novo)                                                                | Enums, `citationSchema`, `CITATION_FIELDS`, `agentReportSchema`, `ruleOverrideSchema`, `createReportRequestSchema`, `guardianRunRequestSchema`, `chatMessageRequestSchema`, `chatStreamEventSchema`, `actionRequestSchema`, `decideActionRequestSchema`, constantes de orçamento |
+| `packages/schemas/src/agents.test.ts` (novo)                                                           | Testes dos contratos                                                                                                                                                                                                                                                             |
+| `packages/schemas/src/{audit,errors,index}.ts`                                                         | `agent_action_request`, `no_analysis_run`, `budget_exhausted` (D7, D8), exports                                                                                                                                                                                                  |
+| `packages/db/src/schema/agents.ts` (novo)                                                              | As cinco tabelas `agent_*` (D5, D6, D7, D9)                                                                                                                                                                                                                                      |
+| `packages/db/src/schema/langgraph.ts` (novo)                                                           | `pgSchema('langgraph')` e as quatro tabelas do checkpointer (D1)                                                                                                                                                                                                                 |
+| `packages/db/src/schema/{enums,relations,index}.ts`                                                    | Enums novos, relações, exports                                                                                                                                                                                                                                                   |
+| `packages/db/migrations/0006_phase4_agents.sql`, `meta/**`                                             | Migration gerada + papel, grants e `checkpoint_migrations` (D1, D2)                                                                                                                                                                                                              |
+| `packages/db/src/cli/agents-login.ts` (novo), `package.json`                                           | CLI `db:agents-login` (D3)                                                                                                                                                                                                                                                       |
+| `packages/db/src/seed/{analysis-fixtures,data,index}.ts`                                               | Fixtures de resultados e seed (D4)                                                                                                                                                                                                                                               |
+| `packages/db/test/{agents,langgraph-checkpoint,agents-role,analysis-fixtures,migrations,seed}.test.ts` | Integração com Testcontainers                                                                                                                                                                                                                                                    |
+| `packages/db/test/fixtures/langgraph-checkpoint-postgres-1.2.0.sql` (novo)                             | As seis instruções do pacote, para comparação (D1)                                                                                                                                                                                                                               |
+| `.env.example`                                                                                         | Variáveis da D10                                                                                                                                                                                                                                                                 |
 
 ## 3. Tarefas
 
@@ -178,28 +178,28 @@ Cada tarefa vira um commit em Conventional Commits, escrita teste primeiro (verm
 
 ## 4. Cobertura
 
-| Critério / requisito | Onde nesta etapa | Fica para |
-| -------------------- | ---------------- | --------- |
-| 004/AC-1.1 | contrato da rota (T1), run `succeeded` no seed (T5) | `agents-core`, `agents-graphs` |
-| 004/AC-1.2 | `agentReportSchema` (T1) | `agents-graphs` |
-| 004/AC-1.3 | só `ruleOverrides` no schema (T1) | `rules.ts` (autor), `agents-graphs` |
-| 004/AC-1.4 | fixture com significância gravada (T5) | `agents-graphs` |
-| 004/AC-1.5 | `no_analysis_run` (T1) | `agents-core` |
-| 004/AC-1.6, AC-1.7 | coluna e índice parcial (T2) | `agents-core`, `console-004` |
-| 004/AC-2.1 | `citationSchema` (T1) | `agents-core` (grounding) |
-| 004/AC-2.2 a AC-2.5 | — | `agents-core` |
-| 004/AC-3.1, AC-3.5 | — | `agents-graphs`, `analysis-hook` |
-| 004/AC-3.2, AC-3.6 | fixtures (T5), enum de motivo (T1) | `rules.ts` (autor), `agents-graphs` |
-| 004/AC-3.3, AC-3.4 | índice parcial, `outcome` (T2) | `agents-graphs` |
-| 004/AC-4.1 a AC-4.4 | tabela e auditoria (T1, T2) | `console-004` |
-| 004/AC-4.5 | papel `lever_agents` (T4) | `agents-core` usa `AGENTS_DATABASE_URL` |
-| 004/AC-4.6 | `expires_at` (T2) | `console-004`, `agents-graphs` |
-| 004/AC-5.1 a AC-5.4 | eventos SSE (T1) | `agents-core`, `agents-graphs`, `console-004` |
-| 004/AC-5.5 | tabelas de conversa e checkpoint (T2, T3) | `agents-graphs` (retomada) |
-| 004/AC-6.1 a AC-6.3 | colunas e índice (T2), códigos (T1) | `agents-core` |
-| FR-007, FR-008 | T2, T3, T4 | — |
-| FR-001 a FR-006, FR-009 a FR-012 | — | demais worktrees |
-| NFR-004, NFR-007 | constantes (T1), grants (T4) | `agents-core` |
+| Critério / requisito             | Onde nesta etapa                                    | Fica para                                     |
+| -------------------------------- | --------------------------------------------------- | --------------------------------------------- |
+| 004/AC-1.1                       | contrato da rota (T1), run `succeeded` no seed (T5) | `agents-core`, `agents-graphs`                |
+| 004/AC-1.2                       | `agentReportSchema` (T1)                            | `agents-graphs`                               |
+| 004/AC-1.3                       | só `ruleOverrides` no schema (T1)                   | `rules.ts` (autor), `agents-graphs`           |
+| 004/AC-1.4                       | fixture com significância gravada (T5)              | `agents-graphs`                               |
+| 004/AC-1.5                       | `no_analysis_run` (T1)                              | `agents-core`                                 |
+| 004/AC-1.6, AC-1.7               | coluna e índice parcial (T2)                        | `agents-core`, `console-004`                  |
+| 004/AC-2.1                       | `citationSchema` (T1)                               | `agents-core` (grounding)                     |
+| 004/AC-2.2 a AC-2.5              | —                                                   | `agents-core`                                 |
+| 004/AC-3.1, AC-3.5               | —                                                   | `agents-graphs`, `analysis-hook`              |
+| 004/AC-3.2, AC-3.6               | fixtures (T5), enum de motivo (T1)                  | `rules.ts` (autor), `agents-graphs`           |
+| 004/AC-3.3, AC-3.4               | índice parcial, `outcome` (T2)                      | `agents-graphs`                               |
+| 004/AC-4.1 a AC-4.4              | tabela e auditoria (T1, T2)                         | `console-004`                                 |
+| 004/AC-4.5                       | papel `lever_agents` (T4)                           | `agents-core` usa `AGENTS_DATABASE_URL`       |
+| 004/AC-4.6                       | `expires_at` (T2)                                   | `console-004`, `agents-graphs`                |
+| 004/AC-5.1 a AC-5.4              | eventos SSE (T1)                                    | `agents-core`, `agents-graphs`, `console-004` |
+| 004/AC-5.5                       | tabelas de conversa e checkpoint (T2, T3)           | `agents-graphs` (retomada)                    |
+| 004/AC-6.1 a AC-6.3              | colunas e índice (T2), códigos (T1)                 | `agents-core`                                 |
+| FR-007, FR-008                   | T2, T3, T4                                          | —                                             |
+| FR-001 a FR-006, FR-009 a FR-012 | —                                                   | demais worktrees                              |
+| NFR-004, NFR-007                 | constantes (T1), grants (T4)                        | `agents-core`                                 |
 
 ## 5. Fora desta etapa
 
