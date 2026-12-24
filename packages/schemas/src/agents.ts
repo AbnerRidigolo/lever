@@ -153,6 +153,10 @@ export type GuardianRunRequest = z.infer<typeof guardianRunRequestSchema>;
 export const guardianRunResponseSchema = z.object({ runId: uuidSchema });
 export type GuardianRunResponse = z.infer<typeof guardianRunResponseSchema>;
 
+/** `POST /v1/experiments/:experimentId/conversations` (004/AC-5.1). */
+export const createConversationRequestSchema = z.object({ environment: environmentKeySchema });
+export type CreateConversationRequest = z.infer<typeof createConversationRequestSchema>;
+
 export const createConversationResponseSchema = z.object({ conversationId: uuidSchema });
 export type CreateConversationResponse = z.infer<typeof createConversationResponseSchema>;
 
@@ -170,7 +174,8 @@ export const chatStreamEventSchema = z.discriminatedUnion('event', [
   z.object({ event: z.literal('token'), data: z.object({ text: z.string() }) }),
   z.object({ event: z.literal('citations'), data: z.array(citationSchema) }),
   z.object({ event: z.literal('error'), data: z.object({ code: errorCodeSchema }) }),
-  z.object({ event: z.literal('done') }),
+  // Sent with `data: {}`: SSE parsers drop events that have no data.
+  z.object({ event: z.literal('done'), data: z.object({}).optional() }),
 ]);
 export type ChatStreamEvent = z.infer<typeof chatStreamEventSchema>;
 

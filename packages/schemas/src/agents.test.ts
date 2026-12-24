@@ -8,6 +8,7 @@ import {
   agentReportSchema,
   chatMessageRequestSchema,
   chatStreamEventSchema,
+  createConversationRequestSchema,
   citationSchema,
   createReportRequestSchema,
   decideActionRequestSchema,
@@ -160,6 +161,27 @@ describe('route contracts', () => {
   it('004/AC-6.3: budget_exhausted is a known error code answered with 429', () => {
     expect(ERROR_CODES).toContain('budget_exhausted');
     expect(ERROR_HTTP_STATUS.budget_exhausted).toBe(429);
+  });
+
+  it('004/AC-5.1: a conversation is created for one environment', () => {
+    expect(createConversationRequestSchema.parse({ environment: 'production' })).toEqual({
+      environment: 'production',
+    });
+    expect(createConversationRequestSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('004/AC-5.1: done may carry the empty data that SSE parsers need', () => {
+    expect(chatStreamEventSchema.parse({ event: 'done', data: {} })).toEqual({
+      event: 'done',
+      data: {},
+    });
+    expect(chatStreamEventSchema.safeParse({ event: 'done', data: 'x' }).success).toBe(false);
+  });
+
+  it('004/AC-2.3: a chat answer that fails grounding has its own error code', () => {
+    const event = { event: 'error', data: { code: 'grounding_failed' } };
+    expect(chatStreamEventSchema.parse(event)).toEqual(event);
+    expect(ERROR_HTTP_STATUS.grounding_failed).toBe(500);
   });
 
   it('004/AC-5.1: chat stream events are token, citations, error and done', () => {
