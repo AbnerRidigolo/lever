@@ -13,7 +13,10 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
     "@fastify/otel": "0.21.2",
+    "@langchain/anthropic": "1.6.8",
+    "@langchain/core": "1.5.3",
     "@lever/db": "workspace:*",
     "@lever/schemas": "workspace:*",
     "@lever/service-kit": "workspace:*",
