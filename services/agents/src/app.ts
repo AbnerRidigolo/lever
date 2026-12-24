@@ -2,6 +2,8 @@ import { healthRoutes, metricsPlugin, registerErrorHandlers } from '@lever/servi
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
 import { createMetrics, type Metrics } from './metrics.js';
+import { conversationRoutes } from './routes/conversations.js';
+import { guardianRoutes } from './routes/guardian.js';
 import { reportRoutes } from './routes/reports.js';
 import { createRunServices, type RunServicesOptions } from './runs/services.js';
 
@@ -10,6 +12,8 @@ export interface AppDeps extends RunServicesOptions {
   serviceToken: string;
   /** How long shutdown waits for the runs in progress. */
   shutdownGraceMs: number;
+  /** Interval of the comments in a chat stream that is waiting for the answer. */
+  keepAliveMs?: number;
   /** Created when omitted. */
   metrics?: Metrics;
 }
@@ -31,6 +35,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.register(metricsPlugin, { metrics });
   app.register(healthRoutes);
   app.register(reportRoutes, { services, serviceToken });
+  app.register(guardianRoutes, { services, serviceToken });
+  app.register(conversationRoutes, {
+    services,
+    serviceToken,
+    ...(deps.keepAliveMs === undefined ? {} : { keepAliveMs: deps.keepAliveMs }),
+  });
 
   return app;
 }
