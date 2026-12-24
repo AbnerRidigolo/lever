@@ -32,7 +32,7 @@ const QUANTITY_STEMS = new RegExp(
     'mil|milhar(?:es)?|(?:mi|bi|tri|quatri|quadri)lh?(?:ao|oes|hao|hoes)|centenas?|dezenas?|duzias?',
     '(?:duz|trez|quatroc|quinh|seisc|setec|oitoc|novec)ent[oa]s|vintenas?|quinzenas?',
     '(?:hundred|thousand|(?:m|b|tr|quadr)illion|dozen)(?:s|ths?)?',
-    'metades?|half|halves|halv(?:ed|ing)|mei[oa]s?',
+    'pares|pairs?|couples?|punhados?|handfuls?|metades?|half|halves|halv(?:ed|ing)|mei[oa]s?',
     'dobr(?:o|os|a|am|e|ou|ar|ara|aram|ava|ando|ad[oa]s?)|redobr\\p{L}*|dupl(?:[oa]s?|ic\\p{L}*)',
     '(?:tr|quadr|quintr?|sextr?|setr?|octr?|decr?|centr?|mult)[iu]pl\\p{L}*|doubl\\p{L}*',
     '(?:two|three|four|five|six|seven|eight|nine|ten|hundred)fold',
@@ -92,6 +92,10 @@ export function findNumberWords(text: string): { start: number; end: number }[] 
     if (word === 'meio' && (previous === 'por' || previous === 'em')) {
       return !/^(?:d[eoa]s?|ao?s?)$/.test(next);
     }
+    // `um par de usuários`, `uma ordem de grandeza`; `a par de` and `em ordem de` are not counts.
+    if (word === 'par') return ONES.has(previous);
+    if (word === 'ordem' || word === 'ordens') return next === 'de' && afterNext === 'grandeza';
+    if (word === 'orders' || word === 'order') return next === 'of' && afterNext === 'magnitude';
     if (TIMES.has(word)) return !VAGUE_TIMES.has(previous);
     if ((word === 'parte' || word === 'partes') && previous.startsWith('terc')) return true;
     if ((word === 'base' || word === 'basis') && /^p(?:onto|oint)/.test(previous + next)) {

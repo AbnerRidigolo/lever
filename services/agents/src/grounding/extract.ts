@@ -111,9 +111,25 @@ const COUNT_OF = new RegExp(`^ (?:de |of )?(?:${COUNTED})${NOT_BEFORE_WORD}`, 'i
 const SHORT_WORD = /^ (?:\p{L}{1,3})(?![\p{L}\p{M}])/u;
 const SHORT_WORD_ALLOWED =
   /^ (?:o|os|as|um|uma|de|do|da|dos|das|por|mais|se|já|the|of|up|by|due|per|IC|CI)(?![\p{L}\p{M}])/iu;
-/** A rate or a unit after a preposition: `12% ao dia`, `0,12 em pontos`. */
-const RATE_OR_UNIT =
-  /^ (?:(?:ao|à|a|por|per|a cada|each|every|na|no|em|in) (?:dia|semana|mês|ano|hora|day|week|month|year|hour)|(?:em|in) (?:pontos?|points?))(?![\p{L}\p{M}])/iu;
+/** `0,12 em pontos`. */
+const UNIT_AFTER = /^ (?:em|in) (?:pontos?|points?)(?![\p{L}\p{M}])/iu;
+/**
+ * A rate, up to three words after the numeral: `12% ao dia`, `15.010 usuários/dia`, `12% mensais`.
+ * No tool reads a rate over time.
+ */
+const RATE = new RegExp(
+  '^(?: \\p{L}+){0,3}?(?:' +
+    [
+      ' ?/ ?\\p{L}+',
+      ' (?:ao|à|a|por|per|a cada|cada|each|every|an?) (?:dia|semana|quinzena|m[êe]s|bimestre|trimestre|' +
+        'semestre|ano|hora|minuto|day|week|month|quarter|year|hour|minute)',
+      ' (?:di[áa]ri[oa]|hor[áa]ri[oa])s?',
+      ' (?:semana|quinzena|mensa|bimestra|trimestra|semestra|anua)(?:l|is|lmente)',
+      ' (?:daily|hourly|weekly|monthly|quarterly|yearly|annual(?:ly)?|diariamente)',
+    ].join('|') +
+    ')(?![\\p{L}\\p{M}])',
+  'iu',
+);
 /** A unit in parentheses, such as `15.010 (k)`. */
 const SHORT_PARENTHESES = /^ ?[([][^)\]]{0,3}[)\]]/u;
 /** A currency code or `cada` before a numeral changes what it says. */
@@ -170,7 +186,8 @@ function opensWell(text: string, start: number, hasSign: boolean): boolean {
 
 /** Whether what follows the numeral leaves it as written. */
 function closesWell(rest: string, unit: WrittenUnit, multiplied: boolean): boolean {
-  if (!CLOSING.test(rest) || SHORT_PARENTHESES.test(rest) || RATE_OR_UNIT.test(rest)) return false;
+  if (!CLOSING.test(rest) || SHORT_PARENTHESES.test(rest)) return false;
+  if (UNIT_AFTER.test(rest) || RATE.test(rest)) return false;
   if (!/^ \S/.test(rest)) return true;
   if (/^ [([]/.test(rest)) return true;
   // Punctuation and symbols after a space: a dash, an operator, a second unit.
@@ -217,6 +234,8 @@ function readNumeral(text: string, match: RegExpExecArray): ExtractedNumber {
     : readSeparators(mantissa);
   const readable =
     opensWell(text, start, sign !== undefined) &&
+    // Metrics have no currency of their own; every price of the store is in reais.
+    (currency === undefined || currency.startsWith('R$')) &&
     closesWell(text.slice(end, end + 40), unit, multiplier !== undefined) &&
     !(sign !== undefined && innerSign !== undefined) &&
     // One unit at a time, and scientific notation only for small bare numbers (p-values).
@@ -319,6 +338,12 @@ function maskDates(text: string, dates: Iterable<string>): string {
 const LEFTOVER =
   /[%‰‱]|\p{Sc}|\p{N}+|(?<![\p{L}\p{M}])p\. ?p(?![\p{L}\p{M}])\.?|(?![αβΔδμσ])[^\P{L}\p{Script=Latin}]+/giu;
 
+/** `XII usuários`: two letters or more before any word, one only before something counted. */
+const ROMAN = new RegExp(
+  `(?<!${WORD_CHAR})(?:(?!(?:CI|IC) )[IVXLCDM]{2,}(?= \\p{Ll})|[IVXLCDM](?= (?:${COUNTED})${NOT_BEFORE_WORD}))`,
+  'gu',
+);
+
 /**
  * Every number of a generated text, in order (AC-2.2). Pure. It works by allowlist: a numeral is
  * read only in a known form, with a known unit and between known neighbours. Any other digit,
@@ -343,6 +368,12 @@ export function extractNumbers(text: string, options: ExtractOptions): Extractio
   for (const { start, end } of numbers) rest = mask(rest, start, end);
   add(
     [...rest.matchAll(LEFTOVER)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    })),
+  );
+  add(
+    [...rest.matchAll(ROMAN)].map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
     })),
