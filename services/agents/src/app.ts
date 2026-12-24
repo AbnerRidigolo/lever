@@ -25,6 +25,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const services = createRunServices(deps, metrics, logger);
   const app = Fastify({
     loggerInstance: logger,
+    // `preClose` waits for the runs and their streams: what is left are idle connections, which
+    // would hold the shutdown.
+    forceCloseConnections: true,
   });
 
   registerErrorHandlers(app);

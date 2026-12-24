@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { connect, type AddressInfo } from 'node:net';
 
 import { HumanMessage } from '@langchain/core/messages';
 import { agentConversations, agentMessages, agentRuns } from '@lever/db';
@@ -325,6 +327,21 @@ describe('core checks', () => {
     } finally {
       await stub.close();
     }
+  });
+
+  it('004/NFR-010: an open connection does not hold the shutdown, and the last event arrives', async () => {
+    const { ask, app } = await setup(waiting, { shutdownGraceMs: 1 });
+    const { port } = app.server.address() as AddressInfo;
+    // Half a request and then silence: Node does not count this connection as idle.
+    const idle = connect(port, '127.0.0.1');
+    idle.on('error', () => undefined);
+    await once(idle, 'connect');
+    idle.write('GET /healthz HTTP/1.1\r\n');
+    const closed = once(idle, 'close');
+
+    const response = await ask();
+    const [{ events }] = await Promise.all([readStream(response), app.close(), closed]);
+    expect(events).toEqual([{ event: 'error', data: { code: 'service_unavailable' } }]);
   });
 });
 
