@@ -12,3 +12,6 @@ specs/**/spec.md
 **/next-env.d.ts
 **/playwright-report/
 **/test-results/
+
+# written by the recorder of services/agents
+services/agents/evals/recordings/
