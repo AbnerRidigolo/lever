@@ -363,6 +363,15 @@ describe('execution of a run', () => {
     }
   });
 
+  it('004/NFR-007: a message shaped like a stack frame is not logged', () => {
+    const error = new Error('failed\n    at my secret card 4111:1:1\n    at x (4111:1:1)');
+    const { frames } = describeError(error);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(JSON.stringify(frames)).not.toContain('4111');
+    error.message = 'changed later';
+    expect(describeError(error).frames).toEqual([]);
+  });
+
   it('004/NFR-007: logs describe an error without its message', () => {
     const error = new Error('Failed query, params: my question', {
       cause: Object.assign(new Error('duplicate'), { code: '23505' }),

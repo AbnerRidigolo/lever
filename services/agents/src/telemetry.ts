@@ -38,6 +38,7 @@ if (env.OTEL_EXPORTER_OTLP_ENDPOINT !== undefined) {
       process.stderr.write(`failed to flush traces: ${String(error)}\n`);
     });
   };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  // Not on SIGTERM: runs may still end during the grace period. `main.ts` handles the signal and
+  // closes everything, and then nothing is left in the event loop.
+  process.once('beforeExit', shutdown);
 }
