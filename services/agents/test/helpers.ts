@@ -1,13 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  analysisRuns,
   createDb,
   environments,
   experimentEnvironments,
+  experimentMetrics,
+  experimentResults,
   experiments,
   experimentVariants,
+  metrics,
   projectMembers,
   projects,
+  srmChecks,
   users,
   type Database,
 } from '@lever/db';
@@ -115,4 +120,64 @@ export async function createUser(
     await db.insert(projectMembers).values({ projectId, userId: id, role });
   }
   return id;
+}
+
+/** An analysis run with one result and one SRM check, in a project of its own. */
+export async function insertAnalysisRun(
+  database: Database,
+  where: { projectId: string; environmentId: string; experimentId: string },
+  options: {
+    status?: 'succeeded' | 'failed' | 'running';
+    startedAt?: Date;
+    results?: boolean;
+  } = {},
+): Promise<string> {
+  const { id: analysisRunId } = one(
+    await database
+      .insert(analysisRuns)
+      .values({
+        environmentId: where.environmentId,
+        status: options.status ?? 'succeeded',
+        startedAt: options.startedAt ?? new Date('2026-12-05T00:00:00.000Z'),
+      })
+      .returning({ id: analysisRuns.id }),
+  );
+  if (options.results === false) return analysisRunId;
+  const { id: metricId } = one(
+    await database
+      .insert(metrics)
+      .values({
+        projectId: where.projectId,
+        key: `metric-${randomUUID().slice(0, 8)}`,
+        name: 'Synthetic metric',
+        type: 'conversion',
+        eventName: 'purchase',
+        direction: 'increase',
+      })
+      .returning({ id: metrics.id }),
+  );
+  await database
+    .insert(experimentMetrics)
+    .values({ experimentId: where.experimentId, metricId, role: 'secondary' });
+  await database.insert(experimentResults).values({
+    analysisRunId,
+    experimentId: where.experimentId,
+    environmentId: where.environmentId,
+    metricId,
+    variantKey: 'treatment',
+    users: 777,
+    value: Number.NaN,
+    cuped: false,
+    method: 'z_test_proportions',
+  });
+  await database.insert(srmChecks).values({
+    analysisRunId,
+    experimentId: where.experimentId,
+    environmentId: where.environmentId,
+    observed: { control: 777, treatment: 777 },
+    expected: { control: 777, treatment: 777 },
+    pValue: 1,
+    excludedUsers: 3,
+  });
+  return analysisRunId;
 }

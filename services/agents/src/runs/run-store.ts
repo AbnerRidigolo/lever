@@ -1,4 +1,4 @@
-import { agentRuns, type Database } from '@lever/db';
+import { agentReports, agentRuns, type Database } from '@lever/db';
 import type { AgentRunKind, AgentRunOutcome, AgentRunStatus } from '@lever/schemas';
 import { HttpError } from '@lever/service-kit';
 import { and, eq, sql } from 'drizzle-orm';
@@ -117,8 +117,9 @@ export class RunStore {
   }
 
   /**
-   * Ends a run that is still `running`, together with the rows written by `alongside`. Returns
-   * false, and writes nothing, when it had already ended: a late process cannot revive it (D10).
+   * Ends a run that is still `running`, together with the rows written by `alongside`. A run
+   * that did not succeed takes its pending report with it. Returns false, and writes nothing,
+   * when the run had already ended: a late process cannot revive it (D10).
    */
   async finish(
     runId: string,
@@ -140,7 +141,14 @@ export class RunStore {
         })
         .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, 'running')))
         .returning({ kind: agentRuns.kind, startedAt: agentRuns.startedAt });
-      if (row !== undefined) await alongside(tx);
+      if (row === undefined) return undefined;
+      if (ending.status !== 'succeeded') {
+        await tx
+          .update(agentReports)
+          .set({ status: 'failed' })
+          .where(and(eq(agentReports.agentRunId, runId), eq(agentReports.status, 'pending')));
+      }
+      await alongside(tx);
       return row;
     });
     if (ended === undefined) return false;

@@ -1,10 +1,10 @@
-import pino from 'pino';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { buildApp } from '../src/app.js';
+import { HOOK_TIMEOUT_MS, useServiceDb } from './helpers.js';
+import { createTestApp } from './test-app.js';
 
-const app = buildApp({ logger: pino({ level: 'silent' }) });
-afterAll(() => app.close(), 60_000);
+const app = createTestApp(useServiceDb());
+afterAll(() => app.close(), HOOK_TIMEOUT_MS);
 
 describe('health and metrics', () => {
   it('004/FR-001: healthz answers ok and metrics exposes the series of section 11', async () => {

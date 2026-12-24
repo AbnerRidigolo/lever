@@ -66,7 +66,6 @@ export function executeRun(
   run: AdmittedRun,
   signal: AbortSignal,
   work: () => Promise<WorkResult>,
-  onFailure?: (tx: Transaction) => Promise<void>,
 ): Promise<RunEnding | null> {
   const { store } = deps;
   const logger = deps.logger.child({ runId: run.id, kind: run.kind });
@@ -74,7 +73,7 @@ export function executeRun(
   const fail = async (error: unknown): Promise<RunEnding | null> => {
     const ending = endingOf(error);
     logger.warn({ reason: ending.failureReason, error: describeError(error) }, 'agent run failed');
-    return (await store.finish(run.id, ending, onFailure)) ? ending : null;
+    return (await store.finish(run.id, ending)) ? ending : null;
   };
 
   return withRunSpan(run, async (span) => {

@@ -3,17 +3,11 @@ import { randomUUID } from 'node:crypto';
 import {
   ANALYSIS_FIXTURE_IDS,
   analysisFixtures,
-  analysisRuns,
-  experimentMetrics,
-  experimentResults,
   experiments,
   experimentVariantModels,
   insertAnalysisFixture,
-  metrics as metricsTable,
   modelVersions,
   SEED_IDS,
-  srmChecks,
-  type Database,
 } from '@lever/db';
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -27,6 +21,7 @@ import {
   createExperiment,
   createTestProject,
   HOOK_TIMEOUT_MS,
+  insertAnalysisRun,
   one,
   useAdminDb,
   useServiceDb,
@@ -57,66 +52,6 @@ function registryFor(scope: ToolContext) {
   const ledger = new ReadLedger();
   const metrics = createMetrics();
   return { ledger, metrics, registry: new ToolRegistry({ db, scope, ledger, metrics }) };
-}
-
-/** An analysis run with one result and one SRM check, in a project of its own. */
-async function insertRun(
-  database: Database,
-  where: { projectId: string; environmentId: string; experimentId: string },
-  options: {
-    status?: 'succeeded' | 'failed' | 'running';
-    startedAt?: Date;
-    results?: boolean;
-  } = {},
-): Promise<string> {
-  const { id: analysisRunId } = one(
-    await database
-      .insert(analysisRuns)
-      .values({
-        environmentId: where.environmentId,
-        status: options.status ?? 'succeeded',
-        startedAt: options.startedAt ?? new Date('2026-12-05T00:00:00.000Z'),
-      })
-      .returning({ id: analysisRuns.id }),
-  );
-  if (options.results === false) return analysisRunId;
-  const { id: metricId } = one(
-    await database
-      .insert(metricsTable)
-      .values({
-        projectId: where.projectId,
-        key: `metric-${randomUUID().slice(0, 8)}`,
-        name: 'Synthetic metric',
-        type: 'conversion',
-        eventName: 'purchase',
-        direction: 'increase',
-      })
-      .returning({ id: metricsTable.id }),
-  );
-  await database
-    .insert(experimentMetrics)
-    .values({ experimentId: where.experimentId, metricId, role: 'secondary' });
-  await database.insert(experimentResults).values({
-    analysisRunId,
-    experimentId: where.experimentId,
-    environmentId: where.environmentId,
-    metricId,
-    variantKey: 'treatment',
-    users: 777,
-    value: Number.NaN,
-    cuped: false,
-    method: 'z_test_proportions',
-  });
-  await database.insert(srmChecks).values({
-    analysisRunId,
-    experimentId: where.experimentId,
-    environmentId: where.environmentId,
-    observed: { control: 777, treatment: 777 },
-    expected: { control: 777, treatment: 777 },
-    pValue: 1,
-    excludedUsers: 3,
-  });
-  return analysisRunId;
 }
 
 beforeAll(async () => {
@@ -166,15 +101,21 @@ describe('tool scope', () => {
       projectId: mine.projectId,
       environmentId: mine.developmentId,
       experimentId: mine.experimentId,
-      analysisRunId: await insertRun(admin, { ...mine, environmentId: mine.developmentId }),
+      analysisRunId: await insertAnalysisRun(admin, { ...mine, environmentId: mine.developmentId }),
     };
-    const theirRun = await insertRun(admin, { ...theirs, environmentId: theirs.developmentId });
-    const siblingRun = await insertRun(admin, {
+    const theirRun = await insertAnalysisRun(admin, {
+      ...theirs,
+      environmentId: theirs.developmentId,
+    });
+    const siblingRun = await insertAnalysisRun(admin, {
       projectId: mine.projectId,
       environmentId: mine.developmentId,
       experimentId: sibling,
     });
-    const productionRun = await insertRun(admin, { ...mine, environmentId: mine.productionId });
+    const productionRun = await insertAnalysisRun(admin, {
+      ...mine,
+      environmentId: mine.productionId,
+    });
 
     const read = async (context: ToolContext) => {
       const { registry } = registryFor(context);
@@ -226,20 +167,20 @@ describe('tool scope', () => {
     const day = (n: number) => new Date(Date.UTC(2026, 11, n));
 
     expect(await latest()).toBeNull();
-    await insertRun(admin, where, { startedAt: day(1), results: false });
+    await insertAnalysisRun(admin, where, { startedAt: day(1), results: false });
     expect(await latest()).toBeNull();
 
-    const second = await insertRun(admin, where, { startedAt: day(3) });
-    await insertRun(admin, where, { startedAt: day(2) });
-    await insertRun(admin, where, { startedAt: day(4), status: 'failed' });
-    await insertRun(admin, where, { startedAt: day(5), status: 'running' });
-    await insertRun(admin, where, { startedAt: day(6), results: false });
-    await insertRun(
+    const second = await insertAnalysisRun(admin, where, { startedAt: day(3) });
+    await insertAnalysisRun(admin, where, { startedAt: day(2) });
+    await insertAnalysisRun(admin, where, { startedAt: day(4), status: 'failed' });
+    await insertAnalysisRun(admin, where, { startedAt: day(5), status: 'running' });
+    await insertAnalysisRun(admin, where, { startedAt: day(6), results: false });
+    await insertAnalysisRun(
       admin,
       { ...where, experimentId: await createExperiment(admin, project) },
       { startedAt: day(7) },
     );
-    await insertRun(
+    await insertAnalysisRun(
       admin,
       { ...where, environmentId: project.productionId },
       { startedAt: day(8) },
