@@ -35,3 +35,10 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: ['host.docker.internal:4300']
+
+  # services/agents running on the host (pnpm --filter @lever/agents dev or start), spec 004
+  # section 11. Change the port here if you change AGENTS_PORT.
+  - job_name: agents
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['host.docker.internal:4400']
