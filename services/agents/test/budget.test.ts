@@ -366,6 +366,27 @@ describe('execution of a run', () => {
     await expect(work).rejects.toBeInstanceOf(BudgetExceededError);
   });
 
+  it('004/AC-6.2: real usage past the ceiling is budget_exceeded even after a lost call', async () => {
+    for (const [steps, reason] of [
+      [[new LlmError('timeout', 'no answer')], 'llm_timeout'],
+      [[answer({ inputTokens: 15_001 })], 'budget_exceeded'],
+      // The first answer spends the real ceiling of input; the graph calls again.
+      [[answer({ inputTokens: 15_000 })], 'budget_exceeded'],
+    ] as [FakeStep[], string][]) {
+      const { run } = await newRun('chat');
+      const admitted = await createStore(2).store.admit(run);
+      const { context, deps } = await contextFor(admitted, steps);
+      const ending = await executeRun(deps, admitted, signals, async () => {
+        await runGraphWithinBudget(context, async () => {
+          await ask(context).catch(() => undefined);
+          await ask(context).catch(() => undefined);
+        });
+        return { ending: { status: 'succeeded' } };
+      });
+      expect(ending?.failureReason).toBe(reason);
+    }
+  });
+
   it('004/AC-6.3: a call without usage is charged an upper estimate', async () => {
     const lost: FakeStep[] = [
       new LlmError('timeout', 'no answer'),

@@ -28,6 +28,8 @@ export interface WorkResult {
 /** Status and reason of a run whose work threw. */
 export function endingOf(error: unknown): RunEnding {
   if (error instanceof BudgetExceededError) {
+    // The run did not spend its tokens: the provider did not answer.
+    if (error.lostCall !== undefined) return endingOf(error.lostCall);
     return { status: 'budget_exceeded', failureReason: 'budget_exceeded' };
   }
   if (error instanceof RunAbortedError) return { status: 'failed', failureReason: error.reason };

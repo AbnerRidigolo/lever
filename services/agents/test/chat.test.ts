@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { BudgetExceededError } from '../src/budget/run-budget.js';
 import type { GraphRunners } from '../src/graphs.js';
 import { AnthropicLlmClient } from '../src/llm/anthropic.js';
+import { FakeLlmClient } from '../src/llm/fake.js';
 import { LlmError } from '../src/llm/types.js';
 import { startAnthropicStub } from './anthropic-stub.js';
 import {
@@ -211,6 +212,28 @@ describe('chat stream', () => {
       const { events } = await readStream(await ask());
       expect(events).toEqual([{ event: 'error', data: { code } }]);
     }
+  });
+
+  it('004/NFR-010: a graph that retries after an LLM timeout ends with service_unavailable', async () => {
+    const { ask, runs } = await setup(
+      async ({ llm }) => {
+        const call = () =>
+          llm.complete({
+            node: 'draft',
+            model: 'claude-sonnet-5-5',
+            effort: 'low',
+            messages: [new HumanMessage('Go.')],
+            output: { name: 'answer', schema: z.object({ text: z.string() }) },
+          });
+        await call().catch(call);
+        throw new Error('the second call is refused');
+      },
+      { llm: new FakeLlmClient({ draft: [new LlmError('timeout', 'no answer')] }) },
+    );
+    const { events } = await readStream(await ask());
+    expect(events).toEqual([{ event: 'error', data: { code: 'service_unavailable' } }]);
+    // The estimate of the lost call took all the output: the provider is the cause.
+    expect(one(await runs())).toMatchObject({ status: 'failed', failureReason: 'llm_timeout' });
   });
 
   it('004/NFR-010: a chat past its deadline ends with service_unavailable', async () => {

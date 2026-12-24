@@ -41,8 +41,8 @@ export interface BaseRunContext {
   /** Runs a graph node inside its span. */
   node<T>(name: string, work: () => Promise<T>): Promise<T>;
   logger: FastifyBaseLogger;
-  /** Whether a call passed the token ceiling, or was refused because it was spent. */
-  isOverBudget(): boolean;
+  /** Set once a call passed the token ceiling, or was refused because it was spent. */
+  overrun(): BudgetExceededError | undefined;
   /** Settles after the last LLM call was accounted, including one the graph did not wait for. */
   callsSettled(): Promise<void>;
 }
@@ -89,10 +89,13 @@ export function createGuardianContext(
     await store.recordCall(run, model, usage);
   }
 
-  let overBudget = false;
+  // The budget without the estimates, to tell a run that spent it from a provider that is down.
+  const confirmed = new RunBudget(RUN_CEILINGS[kind]);
+  let lostCall: LlmError | undefined;
+  let exceeded: BudgetExceededError | undefined;
   const overrun = (): BudgetExceededError => {
-    overBudget = true;
-    return new BudgetExceededError();
+    exceeded = new BudgetExceededError(undefined, confirmed.spent ? undefined : lostCall);
+    return exceeded;
   };
 
   async function call<T>(
@@ -114,7 +117,8 @@ export function createGuardianContext(
         ? { promptContent: canonicalJson(describeRequest(request).messages) }
         : {};
     return withLlmSpan({ node: request.node, model: request.model, ...content }, async (span) => {
-      const account = async (usage: LlmUsage) => {
+      const account = async (usage: LlmUsage, estimated = false) => {
+        if (!estimated) confirmed.record(usage);
         setLlmUsage(span, {
           inputTokens: totalInput(usage),
           outputTokens: usage.outputTokens,
@@ -139,7 +143,8 @@ export function createGuardianContext(
             { node: request.node, model: request.model, usage },
             'LLM call ended without usage: charged an upper estimate',
           );
-          await account(usage);
+          if (error instanceof LlmError) lostCall ??= error;
+          await account(usage, true);
         }
         throw error;
       }
@@ -166,7 +171,7 @@ export function createGuardianContext(
     signal,
     node: withNodeSpan,
     logger,
-    isOverBudget: () => overBudget,
+    overrun: () => exceeded,
     callsSettled: async () => {
       await lastCall;
     },
@@ -223,6 +228,7 @@ export async function runGraphWithinBudget<T>(
   graph: () => Promise<T>,
 ): Promise<T> {
   const result = await runGraph(context, graph);
-  if (context.isOverBudget()) throw new BudgetExceededError();
+  const exceeded = context.overrun();
+  if (exceeded !== undefined) throw exceeded;
   return result;
 }

@@ -1,6 +1,6 @@
 import { AGENT_BUDGETS, type AgentRunKind } from '@lever/schemas';
 
-import type { LlmUsage } from '../llm/types.js';
+import type { LlmError, LlmUsage } from '../llm/types.js';
 
 export interface TokenCeiling {
   inputTokens: number;
@@ -16,9 +16,13 @@ export const RUN_CEILINGS: Record<AgentRunKind, TokenCeiling> = {
 
 /** The run spent its tokens; it ends as `budget_exceeded` (AC-6.2). */
 export class BudgetExceededError extends Error {
-  constructor(message = 'Token budget of the run exceeded') {
+  /** The lost call whose estimated usage took the budget, when the real usage did not. */
+  readonly lostCall: LlmError | undefined;
+
+  constructor(message = 'Token budget of the run exceeded', lostCall?: LlmError) {
     super(message);
     this.name = 'BudgetExceededError';
+    this.lostCall = lostCall;
   }
 }
 
