@@ -21,6 +21,15 @@ function statusOf(error: unknown): number | undefined {
   return typeof error.status === 'number' ? error.status : undefined;
 }
 
+/** Failures that happen before the request leaves. */
+const NOT_SENT_CODES: ReadonlySet<unknown> = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
+
+function wasNotSent(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  if ('code' in error && NOT_SENT_CODES.has(error.code)) return true;
+  return 'cause' in error && wasNotSent(error.cause);
+}
+
 /** Claude through `@langchain/anthropic` (spec 004, Q1; plan D14; ADR-018). */
 export class AnthropicLlmClient implements LlmClient {
   private readonly options: AnthropicLlmClientOptions;
@@ -45,7 +54,13 @@ export class AnthropicLlmClient implements LlmClient {
       // The provider error is not attached: its message may quote the request.
       const status = statusOf(error);
       const detail = status === undefined ? 'connection failed' : `HTTP ${status}`;
-      throw new LlmError(status === 429 ? 'rate_limited' : 'provider_error', detail);
+      throw new LlmError(
+        status === 429 ? 'rate_limited' : 'provider_error',
+        detail,
+        undefined,
+        // An HTTP error is an answer without a charge; a lost connection says nothing.
+        status === undefined && !wasNotSent(error),
+      );
     }
     return interpretMessage(message, request);
   }

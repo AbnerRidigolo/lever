@@ -57,15 +57,24 @@ export interface LlmClient {
 /**
  * Failure of an LLM call. The message never carries prompt or response content, so it can be
  * logged. When the provider answered, `usage` is set: the call was charged even though it failed.
+ * `unanswered` means that the request may have been sent and no answer came: the provider may
+ * have charged it, and nobody knows how much.
  */
 export class LlmError extends Error {
   readonly reason: LlmErrorReason;
   readonly usage: LlmUsage | undefined;
+  readonly unanswered: boolean;
 
-  constructor(reason: LlmErrorReason, detail: string, usage?: LlmUsage) {
+  constructor(
+    reason: LlmErrorReason,
+    detail: string,
+    usage?: LlmUsage,
+    unanswered = reason === 'timeout',
+  ) {
     super(`LLM call failed (${reason}): ${detail}`);
     this.name = 'LlmError';
     this.reason = reason;
     this.usage = usage;
+    this.unanswered = unanswered;
   }
 }

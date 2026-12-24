@@ -16,6 +16,7 @@ export class ChatStream {
   readonly disconnected: AbortSignal;
   private readonly response: ServerResponse;
   private readonly timer: NodeJS.Timeout;
+  private ended: Promise<void> | undefined;
 
   constructor(
     response: ServerResponse,
@@ -43,11 +44,23 @@ export class ChatStream {
     }, options.keepAliveMs);
   }
 
-  /** Sends the last events and ends the stream. */
-  end(events: readonly ChatStreamEvent[]): void {
-    clearInterval(this.timer);
-    // The client already left: there is nobody to write to.
-    if (this.response.destroyed) return;
-    this.response.end(events.map(formatChatEvent).join(''));
+  /**
+   * Sends the last events and ends the stream; only the first call counts. Settles once they
+   * were handed to the socket or the client left, so the shutdown does not cut them.
+   */
+  end(events: readonly ChatStreamEvent[]): Promise<void> {
+    this.ended ??= new Promise((resolve) => {
+      clearInterval(this.timer);
+      // The client already left: there is nobody to write to.
+      if (this.response.destroyed) {
+        resolve();
+        return;
+      }
+      this.response.once('close', resolve);
+      this.response.end(events.map(formatChatEvent).join(''), () => {
+        resolve();
+      });
+    });
+    return this.ended;
   }
 }

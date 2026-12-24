@@ -17,7 +17,7 @@ import {
   requireProjectRole,
 } from '../auth.js';
 import { executeRun, type WorkResult } from '../runs/execute.js';
-import { createRunContext } from '../runs/run-context.js';
+import { createRunContext, runGraphWithinBudget } from '../runs/run-context.js';
 import type { AdmittedRun } from '../runs/run-store.js';
 import type { RunServices } from '../runs/services.js';
 import type { ToolContext } from '../tools/context.js';
@@ -95,7 +95,7 @@ async function writeReport(
   signal: AbortSignal,
 ): Promise<WorkResult> {
   const context = createRunContext(services.context, run, signal, scope);
-  const result = await services.graphs().report.run(context);
+  const result = await runGraphWithinBudget(context, () => services.graphs().report.run(context));
   if (result.status === 'failed') {
     return { ending: { status: 'failed', failureReason: result.reason } };
   }
@@ -146,7 +146,7 @@ export const reportRoutes: FastifyPluginAsync<{
       });
       const { environment, force = false } = createReportRequestSchema.parse(request.body);
       const environmentId = await requireEnvironmentId(db, projectId, environment);
-      await stale.sweep(experimentId);
+      await stale.sweep({ experimentId });
       const scope = await requireAnalysisScope(db, { projectId, environmentId, experimentId });
 
       const existing = force ? undefined : await findReport(db, scope, promptVersion);
@@ -169,9 +169,9 @@ export const reportRoutes: FastifyPluginAsync<{
       const { run, reportId } = admitted;
       // Not awaited: `executeRun` turns failures into a status and only a dead database rejects.
       active
-        .start(deadlinesMs.report, (signal) =>
-          executeRun(context, run, signal, () =>
-            writeReport(services, run, reportId, scope, signal),
+        .start(deadlinesMs.report, (signals) =>
+          executeRun(context, run, signals, () =>
+            writeReport(services, run, reportId, scope, signals.signal),
           ),
         )
         .catch(services.onLostRun(run));

@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
+import { HumanMessage } from '@langchain/core/messages';
 import { agentConversations, agentMessages, agentRuns } from '@lever/db';
 import { apiErrorSchema, createConversationResponseSchema, type Citation } from '@lever/schemas';
 import { asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { BudgetExceededError } from '../src/budget/run-budget.js';
 import type { GraphRunners } from '../src/graphs.js';
+import { AnthropicLlmClient } from '../src/llm/anthropic.js';
 import { LlmError } from '../src/llm/types.js';
+import { startAnthropicStub } from './anthropic-stub.js';
 import {
   createTestProject,
   createUser,
@@ -22,18 +26,12 @@ import {
 import { captureLogger } from './log-capture.js';
 import { spans } from './span-recorder.js';
 import { readStream } from './sse.js';
-import { createTestApp, deferred, fakeGraphs } from './test-app.js';
+import { createTestApp, deferred, fakeGraphs, untilAborted } from './test-app.js';
 
 type ChatRunner = GraphRunners['chat']['run'];
 
 const WAIT = { timeout: 50_000, interval: 20 };
 const QUESTION = 'Which variant wins, zebra-question?';
-const CITATION: Citation = {
-  source: 'experiment_result',
-  id: randomUUID(),
-  field: 'users',
-  value: 777,
-};
 
 const admin = useAdminDb();
 const db = useServiceDb();
@@ -43,8 +41,23 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 }, HOOK_TIMEOUT_MS);
 
-const answered: ChatRunner = () =>
-  Promise.resolve({ status: 'answered', text: 'Foram 777 usuários.', citations: [CITATION] });
+/** Reads the results and answers with a value of them, as a graph does. */
+const answered: ChatRunner = async ({ tools }) => {
+  const { data } = await tools.run('getLatestResults', {});
+  const [result] = z.array(z.object({ resultId: z.string() })).parse(data);
+  if (result === undefined) throw new Error('no results');
+  const citation: Citation = {
+    source: 'experiment_result',
+    id: result.resultId,
+    field: 'users',
+    value: 777,
+  };
+  return { status: 'answered', text: 'Foram 777 usuários.', citations: [citation] };
+};
+const CITATIONS = [
+  { source: 'experiment_result', id: expect.any(String) as string, field: 'users', value: 777 },
+];
+const waiting: ChatRunner = ({ signal }) => untilAborted(signal);
 
 /** A listening app with a conversation owned by a viewer of the project. */
 async function setup(
@@ -142,7 +155,7 @@ describe('chat stream', () => {
     const { events, raw } = await readStream(response);
     expect(events).toEqual([
       { event: 'token', data: { text: 'Foram 777 usuários.' } },
-      { event: 'citations', data: [CITATION] },
+      { event: 'citations', data: CITATIONS },
       { event: 'done', data: {} },
     ]);
     expect(raw.endsWith('event: done\ndata: {}\n\n')).toBe(true);
@@ -199,19 +212,21 @@ describe('chat stream', () => {
   });
 
   it('004/NFR-010: a chat past its deadline ends with service_unavailable', async () => {
-    const { ask, runs } = await setup(() => new Promise<never>(() => undefined), {
+    const { ask, runs } = await setup(waiting, {
       deadlinesMs: { chat: 1 },
     });
     const { events } = await readStream(await ask());
     expect(events).toEqual([{ event: 'error', data: { code: 'service_unavailable' } }]);
-    expect(one(await runs()).failureReason).toBe('timeout');
+    await vi.waitFor(async () => {
+      expect(one(await runs()).failureReason).toBe('timeout');
+    }, WAIT);
   });
 
   it('004/NFR-010: a client disconnect aborts the run', async () => {
     const started = deferred<AbortSignal>();
     const { ask, runs, messages } = await setup((ctx) => {
       started.resolve(ctx.signal);
-      return new Promise<never>(() => undefined);
+      return untilAborted(ctx.signal);
     });
     const client = new AbortController();
     await ask({}, QUESTION, client.signal);
@@ -239,6 +254,80 @@ describe('chat stream', () => {
   });
 });
 
+describe('deadline', () => {
+  it('004/NFR-010: the error is sent at the deadline, before the graph stops', async () => {
+    const stopped = deferred();
+    const { ask, runs } = await setup(
+      async () => {
+        await stopped.promise;
+        return { status: 'failed', reason: 'grounding_failed' };
+      },
+      { deadlinesMs: { chat: 1_000 } },
+    );
+    const { events } = await readStream(await ask());
+    expect(events).toEqual([{ event: 'error', data: { code: 'service_unavailable' } }]);
+    stopped.resolve();
+    await vi.waitFor(async () => {
+      expect(one(await runs()).failureReason).toBe('timeout');
+    }, WAIT);
+  });
+});
+
+describe('core checks', () => {
+  it('004/AC-6.3: questions abandoned before the answer spend the daily budget', async () => {
+    const stub = await startAnthropicStub();
+    try {
+      stub.reply('hang');
+      const { ask, runs } = await setup(
+        async ({ llm }) => {
+          await llm.complete({
+            node: 'draft',
+            model: 'claude-sonnet-5-5',
+            effort: 'low',
+            messages: [new HumanMessage('Go.')],
+            output: { name: 'answer', schema: z.object({ text: z.string() }) },
+          });
+          throw new Error('the stub never answers');
+        },
+        {
+          // One chat reservation is US$ 0.0575.
+          dailyBudgetUsd: 0.06,
+          llm: new AnthropicLlmClient({
+            apiKey: 'sk-ant-fictitious',
+            timeoutMs: 60_000,
+            baseUrl: stub.baseUrl,
+          }),
+        },
+      );
+      const statuses: number[] = [];
+      for (let index = 0; index < 12; index += 1) {
+        const client = new AbortController();
+        const response = await ask({}, QUESTION, client.signal);
+        statuses.push(response.status);
+        if (response.status !== 200) {
+          await response.body?.cancel();
+          continue;
+        }
+        await vi.waitFor(() => {
+          expect(stub.requests).toHaveLength(statuses.length);
+        }, WAIT);
+        client.abort();
+        await vi.waitFor(async () => {
+          expect((await runs()).every(({ status }) => status === 'failed')).toBe(true);
+        }, WAIT);
+      }
+      expect(statuses).toEqual([200, ...Array.from({ length: 11 }, () => 429)]);
+      expect(one(await runs())).toMatchObject({
+        failureReason: 'client_disconnected',
+        model: 'claude-sonnet-5-5',
+        outputTokens: 2_000,
+      });
+    } finally {
+      await stub.close();
+    }
+  });
+});
+
 describe('messages', () => {
   it('004/AC-5.5: messages are stored per user and experiment', async () => {
     const { ask, messages, runs, run } = await setup();
@@ -254,10 +343,9 @@ describe('messages', () => {
       ['user', 'E a receita?'],
       ['assistant', 'Sem dados sobre isso.'],
     ]);
-    expect(stored[1]?.citations).toEqual([CITATION]);
+    expect(stored[1]?.citations).toEqual(CITATIONS);
     const runIds = (await runs()).map(({ id }) => id);
     expect(runIds).toContain(stored[1]?.agentRunId);
-    expect(stored[0]?.agentRunId).toBeNull();
   });
 
   it("004/AC-5.3: another user's conversation answers 404", async () => {

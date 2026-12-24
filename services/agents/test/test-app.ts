@@ -41,6 +41,17 @@ export function createTestApp(
   });
 }
 
+/** Work that goes on until its signal aborts, as a graph given `ctx.signal` does. */
+export function untilAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    const stop = (): void => {
+      reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
+    };
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
 /** A promise settled by the test. */
 export function deferred<T = void>(): {
   promise: Promise<T>;

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 
 import { agentRuns } from '@lever/db';
 import { AGENT_BUDGETS, type AgentRunKind } from '@lever/schemas';
@@ -14,9 +15,15 @@ import { assertPriced, costOf, maxCostOf } from '../src/llm/pricing.js';
 import { LlmError, type LlmUsage } from '../src/llm/types.js';
 import { createMetrics } from '../src/metrics.js';
 import { endingOf, executeRun, RunAbortedError } from '../src/runs/execute.js';
-import { createRunContext, type RunContext } from '../src/runs/run-context.js';
+import { ActiveRuns } from '../src/runs/background.js';
+import {
+  createRunContext,
+  runGraphWithinBudget,
+  type RunContext,
+} from '../src/runs/run-context.js';
 import { RunStore, type AdmittedRun } from '../src/runs/run-store.js';
 import { createTestProject, one, silentLogger, useAdminDb, useServiceDb } from './helpers.js';
+import { deferred, untilAborted } from './test-app.js';
 import { spans } from './span-recorder.js';
 
 const admin = useAdminDb();
@@ -185,9 +192,9 @@ const ask = (context: RunContext) =>
 async function contextFor(
   run: AdmittedRun,
   steps: FakeStep[],
-  options: { signal?: AbortSignal; tracePromptContent?: boolean } = {},
+  options: { signal?: AbortSignal; tracePromptContent?: boolean; limitUsd?: number } = {},
 ) {
-  const { store, metrics } = createStore(2);
+  const { store, metrics } = createStore(options.limitUsd ?? 2);
   const llm = new FakeLlmClient({ draft: steps });
   const deps = {
     db,
@@ -212,7 +219,7 @@ const answer = (spent: Partial<LlmUsage>): FakeStep => ({
 });
 
 describe('execution of a run', () => {
-  const signal = new AbortController().signal;
+  const signals = { signal: new AbortController().signal };
 
   it('004/AC-6.2: a run past its ceiling ends as budget_exceeded and makes no further call', async () => {
     const cases: { steps: FakeStep[]; calls: number }[] = [
@@ -231,7 +238,7 @@ describe('execution of a run', () => {
       const { run } = await newRun();
       const admitted = await createStore(2).store.admit(run);
       const { context, llm, deps, metrics } = await contextFor(admitted, steps);
-      const ending = await executeRun(deps, admitted, signal, async () => {
+      const ending = await executeRun(deps, admitted, signals, async () => {
         for (;;) await ask(context);
       });
       expect(ending).toEqual({ status: 'budget_exceeded', failureReason: 'budget_exceeded' });
@@ -266,7 +273,7 @@ describe('execution of a run', () => {
       // Charged even though the answer is useless.
       new LlmError('refusal', 'declined', usage({ cacheReadTokens: 1_000, outputTokens: 1 })),
     ]);
-    const ending = await executeRun(deps, admitted, signal, async () => {
+    const ending = await executeRun(deps, admitted, signals, async () => {
       await context.node('draft', () => ask(context));
       await ask(context);
       return { ending: { status: 'succeeded' } };
@@ -326,20 +333,146 @@ describe('execution of a run', () => {
     expect(counted?.labels.status).toBe((await readRun(id)).status);
   });
 
-  it('004/NFR-010: a run that ignores its signal still ends at the abort', async () => {
+  it('004/AC-6.2: parallel calls share the output ceiling and end the run', async () => {
+    const { run } = await newRun('chat');
+    const admitted = await createStore(2).store.admit(run);
+    const { context, llm, deps } = await contextFor(
+      admitted,
+      Array.from({ length: 4 }, () => answer({ outputTokens: 2_000 })),
+    );
+    const ending = await executeRun(deps, admitted, signals, async () => {
+      // The graph handles the errors and returns as if nothing had happened.
+      await runGraphWithinBudget(context, () =>
+        Promise.allSettled(Array.from({ length: 4 }, () => ask(context))),
+      );
+      return { ending: { status: 'succeeded' } };
+    });
+    expect(ending?.status).toBe('budget_exceeded');
+    expect(llm.requests).toHaveLength(1);
+    expect(await readRun(admitted.id)).toMatchObject({ outputTokens: 2_000 });
+  });
+
+  it('004/AC-6.2: a graph that hides an exceeded budget still ends as budget_exceeded', async () => {
+    const { run } = await newRun('chat');
+    const admitted = await createStore(2).store.admit(run);
+    const { context } = await contextFor(admitted, [answer({ inputTokens: 15_001 })]);
+    const work = runGraphWithinBudget(context, () => ask(context).catch(() => 'fixed text'));
+    await expect(work).rejects.toBeInstanceOf(BudgetExceededError);
+  });
+
+  it('004/AC-6.3: a call without usage is charged an upper estimate', async () => {
+    const lost: FakeStep[] = [
+      new LlmError('timeout', 'no answer'),
+      new LlmError('provider_error', 'connection failed', undefined, true),
+    ];
+    for (const step of lost) {
+      const { run } = await newRun('chat');
+      const admitted = await createStore(2).store.admit(run);
+      const { context } = await contextFor(admitted, [step]);
+      await expect(ask(context)).rejects.toBeInstanceOf(LlmError);
+      const stored = await readRun(admitted.id);
+      expect(stored.outputTokens).toBe(2_000);
+      expect(stored.cacheTokens).toBeGreaterThan(0);
+      expect(stored.costUsdMicros).toBeGreaterThan(20_000);
+    }
+    // An HTTP error is an answer: nothing was charged.
+    const { run } = await newRun('chat');
+    const admitted = await createStore(2).store.admit(run);
+    const { context } = await contextFor(admitted, [new LlmError('provider_error', 'HTTP 500')]);
+    await expect(ask(context)).rejects.toBeInstanceOf(LlmError);
+    expect((await readRun(admitted.id)).costUsdMicros).toBe(0);
+  });
+
+  it('004/AC-6.3: an aborted run keeps its reservation until the lost call is charged', async () => {
+    const { run } = await newRun('chat');
+    const { store } = createStore(0.06);
+    const admitted = await store.admit(run);
+    const controller = new AbortController();
+    const sent = deferred();
+    const { context, deps } = await contextFor(
+      admitted,
+      [
+        async ({ signal }) => {
+          sent.resolve();
+          await untilAborted(signal).catch(() => undefined);
+          // The client takes a while to notice.
+          await setTimeout(200);
+          return { output: { text: 'never used' } };
+        },
+      ],
+      { signal: controller.signal, limitUsd: 0.06 },
+    );
+    const running = executeRun(deps, admitted, { signal: controller.signal }, () =>
+      // The graph gives up without waiting for its call.
+      runGraphWithinBudget(context, () => {
+        void ask(context).catch(() => undefined);
+        return untilAborted(controller.signal);
+      }),
+    );
+    await sent.promise;
+    controller.abort(new RunAbortedError('client_disconnected'));
+    expect(await running).toMatchObject({ failureReason: 'client_disconnected' });
+    expect((await readRun(admitted.id)).costUsdMicros).toBeGreaterThan(20_000);
+    await expect(store.admit(run)).rejects.toMatchObject({ code: 'budget_exhausted' });
+  });
+
+  it('004/AC-6.1: a model without a price is refused before the call', async () => {
+    const { run } = await newRun();
+    const admitted = await createStore(2).store.admit(run);
+    const { context, llm } = await contextFor(admitted, [answer({ inputTokens: 1 })]);
+    await expect(
+      context.llm.complete({
+        node: 'draft',
+        model: 'claude-unknown',
+        effort: 'low',
+        messages: [],
+        output: { name: 'answer', schema: outputSchema },
+      }),
+    ).rejects.toThrow(/No price/);
+    expect(llm.requests).toHaveLength(0);
+  });
+
+  it('004/AC-6.1: usage that arrives after the end of the run records its model', async () => {
+    const { run } = await newRun();
+    const { store } = createStore(2);
+    const admitted = await store.admit(run);
+    await store.finish(admitted.id, { status: 'failed', failureReason: 'interrupted' });
+    expect((await readRun(admitted.id)).model).toBeNull();
+    await store.recordCall(admitted, MODELS.report, usage({ inputTokens: 500 }));
+    expect(await readRun(admitted.id)).toMatchObject({ model: MODELS.report, inputTokens: 500 });
+  });
+
+  it('004/NFR-010: an aborted run ends when its work settles, or when the process gives up', async () => {
     const { run } = await newRun();
     const admitted = await createStore(2).store.admit(run);
     const controller = new AbortController();
     const { deps } = await contextFor(admitted, []);
-    const ending = await executeRun(deps, admitted, controller.signal, () => {
-      controller.abort(new RunAbortedError('timeout'));
-      return new Promise<never>(() => undefined);
-    });
-    expect(ending).toEqual({ status: 'failed', failureReason: 'timeout' });
+    const slow = deferred<{ ending: { status: 'succeeded' } }>();
+    const aborted = deferred<unknown>();
+    const running = executeRun(
+      deps,
+      admitted,
+      { signal: controller.signal, onAborted: aborted.resolve },
+      () => slow.promise,
+    );
+    controller.abort(new RunAbortedError('timeout'));
+    const timeout = { status: 'failed', failureReason: 'timeout' };
+    expect(await aborted.promise).toEqual(timeout);
+    expect((await readRun(admitted.id)).status).toBe('running');
+    // Its late result does not count.
+    slow.resolve({ ending: { status: 'succeeded' } });
+    expect(await running).toEqual(timeout);
+
+    const stuck = await createStore(2).store.admit(run);
+    const giveUp = AbortSignal.abort();
+    const ending = executeRun(deps, stuck, { signal: controller.signal, giveUp }, () =>
+      Promise.reject(new Error('must not run')),
+    );
+    expect(await ending).toEqual(timeout);
     // Aborted before it starts.
     const late = await createStore(2).store.admit(run);
     expect(
-      await executeRun(deps, late, AbortSignal.abort('shutdown'), () =>
+      await executeRun(deps, late, { signal: AbortSignal.abort('shutdown') }, () =>
         Promise.reject(new Error('must not run')),
       ),
     ).toEqual({ status: 'failed', failureReason: 'interrupted' });
@@ -361,6 +494,23 @@ describe('execution of a run', () => {
       const { attributes } = spans.named(`chat ${MODELS.report}`);
       expect('gen_ai.input.messages' in attributes).toBe(recorded);
     }
+  });
+
+  it('004/NFR-010: shutdown waits for runs started meanwhile and gives up on stuck ones', async () => {
+    const active = new ActiveRuns(1);
+    const ended: string[] = [];
+    void active.start(60_000, async ({ giveUp }) => {
+      await untilAborted(giveUp).catch(() => undefined);
+      ended.push('stuck');
+      // Admitted by a request while the service was already closing.
+      void active.start(60_000, async ({ signal }) => {
+        expect(signal.aborted).toBe(true);
+        await setTimeout(50);
+        ended.push('late');
+      });
+    });
+    await active.close(1);
+    expect(ended).toEqual(['stuck', 'late']);
   });
 
   it('004/NFR-007: a message shaped like a stack frame is not logged', () => {

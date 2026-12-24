@@ -48,7 +48,7 @@ function parseJson(text: string): unknown {
 export function interpretMessage<T>(message: AIMessage, request: LlmRequest<T>): LlmResponse<T> {
   const metadata = responseMetadataSchema.safeParse(message.response_metadata);
   if (!metadata.success) {
-    throw new LlmError('provider_error', 'response without stop reason or usage');
+    throw new LlmError('provider_error', 'response without stop reason or usage', undefined, true);
   }
   const { stop_reason: stopReason, usage } = metadata.data;
 

@@ -112,6 +112,8 @@ export class RunStore {
         outputTokens: sql`${agentRuns.outputTokens} + ${usage.outputTokens}`,
         cacheTokens: sql`${agentRuns.cacheTokens} + ${usage.cacheReadTokens + usage.cacheWriteTokens}`,
         costUsdMicros: sql`${agentRuns.costUsdMicros} + ${micros}`,
+        // `finish` clears the model of a run without usage: this one arrived later.
+        model: sql`coalesce(${agentRuns.model}, ${model})`,
       })
       .where(eq(agentRuns.id, run.id));
   }

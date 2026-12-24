@@ -37,23 +37,67 @@ export function endingOf(error: unknown): RunEnding {
   return { status: 'failed', failureReason: 'internal' };
 }
 
-/** Settles with `work`, or rejects as soon as the signal aborts, even if `work` ignores it. */
-function untilAborted<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      reject(signal.reason instanceof Error ? signal.reason : new RunAbortedError('interrupted'));
-    };
-    if (signal.aborted) {
-      onAbort();
-      return;
+const abortErrorOf = (signal: AbortSignal): Error =>
+  signal.reason instanceof Error ? signal.reason : new RunAbortedError('interrupted');
+
+/** A call, so the compiler does not remember the answer across an `await`. */
+const isAborted = (signal: AbortSignal): boolean => signal.aborted;
+
+const whenAborted = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    else {
+      signal.addEventListener(
+        'abort',
+        () => {
+          resolve();
+        },
+        { once: true },
+      );
     }
-    signal.addEventListener('abort', onAbort, { once: true });
-    work()
-      .then(resolve, reject)
-      .finally(() => {
-        signal.removeEventListener('abort', onAbort);
-      });
   });
+
+export interface RunSignals {
+  /** Tells the work to stop: deadline, shutdown or a client that left. */
+  signal: AbortSignal;
+  /** Aborted when the process is about to exit and cannot wait for the work any more. */
+  giveUp?: AbortSignal;
+  /** Called at the abort, before the work settles, with the ending the run is going to have. */
+  onAborted?: (ending: RunEnding) => void;
+}
+
+/**
+ * Settles with `work`. An aborted run is lost at once, but this still waits for the work: until
+ * it settles it may write to the thread and spend tokens, so the run must stay `running`. Work
+ * that never settles is ended by `StaleRuns`.
+ */
+async function untilSettled<T>(
+  work: () => Promise<T>,
+  { signal, giveUp, onAborted }: RunSignals,
+): Promise<T> {
+  if (isAborted(signal)) {
+    const error = abortErrorOf(signal);
+    onAborted?.(endingOf(error));
+    throw error;
+  }
+  const settled = new AbortController();
+  void whenAborted(signal).then(() => {
+    if (!settled.signal.aborted) onAborted?.(endingOf(abortErrorOf(signal)));
+  });
+  const working = work().finally(() => {
+    settled.abort();
+  });
+  const result = await Promise.race([
+    working.then(
+      (value) => ({ value }),
+      (error: unknown) => ({ error }),
+    ),
+    ...(giveUp === undefined ? [] : [whenAborted(giveUp).then(() => ({ error: undefined }))]),
+  ]);
+  // The abort wins over whatever the work returned or threw afterwards.
+  if (isAborted(signal)) throw abortErrorOf(signal);
+  if ('value' in result) return result.value;
+  throw result.error;
 }
 
 /**
@@ -64,7 +108,7 @@ function untilAborted<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T
 export function executeRun(
   deps: Pick<RunContextDeps, 'store' | 'logger'>,
   run: AdmittedRun,
-  signal: AbortSignal,
+  signals: RunSignals,
   work: () => Promise<WorkResult>,
 ): Promise<RunEnding | null> {
   const { store } = deps;
@@ -80,7 +124,7 @@ export function executeRun(
     let result: RunEnding | null;
     try {
       await store.attachTrace(run.id, currentTraceId());
-      const { ending, alongside } = await untilAborted(work, signal);
+      const { ending, alongside } = await untilSettled(work, signals);
       result = (await store.finish(run.id, ending, alongside)) ? ending : null;
     } catch (error) {
       result = await fail(error);

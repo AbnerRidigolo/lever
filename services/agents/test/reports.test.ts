@@ -24,7 +24,7 @@ import {
   userHeaders,
   useServiceDb,
 } from './helpers.js';
-import { createTestApp, deferred, fakeGraphs, PROMPT_VERSION } from './test-app.js';
+import { createTestApp, deferred, fakeGraphs, PROMPT_VERSION, untilAborted } from './test-app.js';
 
 type ReportRunner = GraphRunners['report']['run'];
 type ReportResult = Awaited<ReturnType<ReportRunner>>;
@@ -374,7 +374,7 @@ describe('failures', () => {
   it('004/NFR-010: interrupted and stale runs become failed', async () => {
     const never = () => new Promise<never>(() => undefined);
     const clock = { now: new Date() };
-    const { post, app, open } = await setup(never, {
+    const { post, app, open, run } = await setup(never, {
       now: () => clock.now,
       shutdownGraceMs: 1,
     });
@@ -385,11 +385,13 @@ describe('failures', () => {
     expect((await readReport(reportId)).report.status).toBe('failed');
 
     // A run past its deadline.
+    run.mockImplementation((ctx) => untilAborted(ctx.signal));
     const impatient = open({ deadlinesMs: { report: 1 } });
     const force = { environment: 'development', force: true };
     const late = created(await post(force, { app: impatient }));
     expect((await waitForStatus(late.reportId, 'failed')).run.failureReason).toBe('timeout');
 
+    run.mockImplementation(never);
     // Left behind by a process that died: ended by the boot of the next one.
     const crashed = created(await post(force, { app: open() }));
     clock.now = new Date(clock.now.getTime() + 6 * MINUTE_MS);

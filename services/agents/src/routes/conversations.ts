@@ -16,8 +16,8 @@ import { z } from 'zod';
 
 import { consoleUserOf, requireConsoleUser, requireExperimentAccess } from '../auth.js';
 import { describeError } from '../errors.js';
-import { executeRun, RunAbortedError } from '../runs/execute.js';
-import { createRunContext } from '../runs/run-context.js';
+import { executeRun, RunAbortedError, type RunSignals } from '../runs/execute.js';
+import { createRunContext, runGraphWithinBudget } from '../runs/run-context.js';
 import type { AdmittedRun, RunEnding } from '../runs/run-store.js';
 import type { RunServices } from '../runs/services.js';
 import { ChatStream } from '../sse.js';
@@ -37,6 +37,11 @@ function errorCodeOf(ending: RunEnding | null): ErrorCode {
   // Includes the token ceiling: `budget_exhausted` would make the console blame the daily one.
   return 'internal';
 }
+
+const errorEvent = (ending: RunEnding | null): ChatStreamEvent => ({
+  event: 'error',
+  data: { code: errorCodeOf(ending) },
+});
 
 /** Conversation routes of section 10 (US-5). */
 export const conversationRoutes: FastifyPluginAsync<{
@@ -112,9 +117,11 @@ export const conversationRoutes: FastifyPluginAsync<{
         run = await store.admit(
           { projectId, environmentId, kind: 'chat', promptVersion: chat.promptVersion },
           async (tx) => {
-            await tx
-              .insert(agentMessages)
-              .values({ conversationId: threadId, role: 'user', content: question });
+            await tx.insert(agentMessages).values({
+              conversationId: threadId,
+              role: 'user',
+              content: question,
+            });
           },
         );
       } catch (error) {
@@ -131,45 +138,53 @@ export const conversationRoutes: FastifyPluginAsync<{
         disconnectReason: () => new RunAbortedError('client_disconnected'),
       });
 
-      let answer: { text: string; citations: Citation[] } | undefined;
-      const work = (signal: AbortSignal) =>
-        executeRun(context, run, signal, async () => {
-          const runContext = createRunContext(context, run, signal, scope);
-          const result = await chat.run(runContext, { threadId, question });
-          if (result.status === 'failed') {
-            return { ending: { status: 'failed', failureReason: result.reason } };
-          }
-          const verified = answerSchema.parse(result);
-          answer = verified;
-          return {
-            ending: { status: 'succeeded' },
-            alongside: async (tx) => {
-              await tx.insert(agentMessages).values({
-                conversationId: threadId,
-                role: 'assistant',
-                content: verified.text,
-                citations: verified.citations,
-                agentRunId: run.id,
-              });
+      const work = async (signals: Pick<RunSignals, 'signal' | 'giveUp'>): Promise<void> => {
+        let answer: { text: string; citations: Citation[] } | undefined;
+        let ending: RunEnding | null = null;
+        try {
+          ending = await executeRun(
+            context,
+            run,
+            // The person gets the error at once; the conversation stays busy until the graph stops.
+            { ...signals, onAborted: (aborted) => void stream.end([errorEvent(aborted)]) },
+            async () => {
+              const runContext = createRunContext(context, run, signals.signal, scope);
+              const result = await runGraphWithinBudget(runContext, () =>
+                chat.run(runContext, { threadId, question }),
+              );
+              if (result.status === 'failed') {
+                return { ending: { status: 'failed', failureReason: result.reason } };
+              }
+              const { text, citations } = answerSchema.parse(result);
+              answer = { text, citations };
+              return {
+                ending: { status: 'succeeded' },
+                alongside: async (tx) => {
+                  await tx.insert(agentMessages).values({
+                    conversationId: threadId,
+                    role: 'assistant',
+                    content: text,
+                    citations,
+                    agentRunId: run.id,
+                  });
+                },
+              };
             },
-          };
-        });
-
-      let ending: RunEnding | null = null;
-      try {
-        ending = await active.start(deadlinesMs.chat, work, stream.disconnected);
-      } catch (error) {
-        services.onLostRun(run)(error);
-      }
-      const events: ChatStreamEvent[] =
-        ending?.status === 'succeeded' && answer !== undefined
-          ? [
-              { event: 'token', data: { text: answer.text } },
-              { event: 'citations', data: answer.citations },
-              { event: 'done', data: {} },
-            ]
-          : [{ event: 'error', data: { code: errorCodeOf(ending) } }];
-      stream.end(events);
+          );
+        } catch (error) {
+          services.onLostRun(run)(error);
+        }
+        await stream.end(
+          ending?.status === 'succeeded' && answer !== undefined
+            ? [
+                { event: 'token', data: { text: answer.text } },
+                { event: 'citations', data: answer.citations },
+                { event: 'done', data: {} },
+              ]
+            : [errorEvent(ending)],
+        );
+      };
+      await active.start(deadlinesMs.chat, work, stream.disconnected);
     },
   );
 

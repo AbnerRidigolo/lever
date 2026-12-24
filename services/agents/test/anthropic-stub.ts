@@ -14,15 +14,15 @@ export interface StubRequest {
 export interface AnthropicStub {
   baseUrl: string;
   requests: StubRequest[];
-  /** Replies in order; `'hang'` never answers. The last one repeats. */
-  reply: (...replies: (StubReply | 'hang')[]) => void;
+  /** Replies in order; `'hang'` never answers and `'drop'` closes the connection. The last one repeats. */
+  reply: (...replies: (StubReply | 'hang' | 'drop')[]) => void;
   close: () => Promise<void>;
 }
 
 /** Local HTTP server that imitates `POST /v1/messages`. No test calls the real API. */
 export async function startAnthropicStub(): Promise<AnthropicStub> {
   const requests: StubRequest[] = [];
-  let queue: (StubReply | 'hang')[] = [];
+  let queue: (StubReply | 'hang' | 'drop')[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -33,6 +33,10 @@ export async function startAnthropicStub(): Promise<AnthropicStub> {
       });
       const next = queue.length > 1 ? queue.shift() : queue[0];
       if (next === 'hang') return;
+      if (next === 'drop') {
+        request.socket.destroy();
+        return;
+      }
       response.writeHead(next?.status ?? 200, { 'content-type': 'application/json' });
       response.end(JSON.stringify(next?.body ?? {}));
     });

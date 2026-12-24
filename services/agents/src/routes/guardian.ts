@@ -10,7 +10,7 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import { requireServiceToken } from '../auth.js';
 import { executeRun } from '../runs/execute.js';
-import { createGuardianContext } from '../runs/run-context.js';
+import { createGuardianContext, runGraph } from '../runs/run-context.js';
 import type { RunServices } from '../runs/services.js';
 
 /** `POST /v1/guardian/runs`, called by the analysis job after each succeeded run (AC-3.1). */
@@ -51,11 +51,13 @@ export const guardianRoutes: FastifyPluginAsync<{
       });
       // Not awaited: `executeRun` turns failures into a status and only a dead database rejects.
       active
-        .start(deadlinesMs.guardian, (signal) =>
-          executeRun(context, run, signal, async () => {
+        .start(deadlinesMs.guardian, (signals) =>
+          executeRun(context, run, signals, async () => {
             const scope = { projectId, environmentId, analysisRunId };
-            const guardianContext = createGuardianContext(context, run, signal, scope);
-            const { outcome } = await guardian.run(guardianContext, { analysisRunId });
+            const guardianContext = createGuardianContext(context, run, signals.signal, scope);
+            const { outcome } = await runGraph(guardianContext, () =>
+              guardian.run(guardianContext, { analysisRunId }),
+            );
             return {
               ending: { status: 'succeeded', outcome: agentRunOutcomeSchema.parse(outcome) },
             };

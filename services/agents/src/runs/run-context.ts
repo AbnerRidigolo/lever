@@ -5,6 +5,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import { BudgetExceededError, RUN_CEILINGS, RunBudget, totalInput } from '../budget/run-budget.js';
 import { verifyReport } from '../grounding/report.js';
 import { verifyText, type GroundingResult } from '../grounding/verify.js';
+import { estimateMaxUsage } from '../llm/estimate.js';
+import { assertPriced } from '../llm/pricing.js';
 import { canonicalJson, describeRequest } from '../llm/request-hash.js';
 import {
   LlmError,
@@ -24,7 +26,10 @@ import type { AdmittedRun, RunStore } from './run-store.js';
 export interface BaseRunContext {
   runId: string;
   llm: {
-    /** The budget of the run fills the output limit and the core fills the signal. */
+    /**
+     * The budget of the run fills the output limit and the core fills the signal. Calls of the
+     * same run wait for each other.
+     */
     complete<T>(
       request: Omit<LlmRequest<T>, 'maxOutputTokens' | 'signal'>,
     ): Promise<LlmResponse<T>>;
@@ -36,6 +41,10 @@ export interface BaseRunContext {
   /** Runs a graph node inside its span. */
   node<T>(name: string, work: () => Promise<T>): Promise<T>;
   logger: FastifyBaseLogger;
+  /** Whether a call passed the token ceiling, or was refused because it was spent. */
+  isOverBudget(): boolean;
+  /** Settles after the last LLM call was accounted, including one the graph did not wait for. */
+  callsSettled(): Promise<void>;
 }
 
 /** The only way a graph reaches the LLM, the tools and the verifier. */
@@ -73,17 +82,27 @@ export function createGuardianContext(
   const { metrics, store } = deps;
   const { kind } = run;
   const budget = new RunBudget(RUN_CEILINGS[kind]);
+  const logger = deps.logger.child({ runId: run.id, kind });
 
   async function charge(model: string, usage: LlmUsage): Promise<void> {
     budget.record(usage);
     await store.recordCall(run, model, usage);
   }
 
-  async function complete<T>(
+  let overBudget = false;
+  const overrun = (): BudgetExceededError => {
+    overBudget = true;
+    return new BudgetExceededError();
+  };
+
+  async function call<T>(
     partial: Omit<LlmRequest<T>, 'maxOutputTokens' | 'signal'>,
   ): Promise<LlmResponse<T>> {
     if (!run.llmAllowed) throw new BudgetExceededError('Daily LLM budget exhausted');
     signal.throwIfAborted();
+    // Before sending: a call that cannot be priced would be charged and not counted.
+    assertPriced([partial.model]);
+    if (budget.spent) throw overrun();
     const request: LlmRequest<T> = {
       ...partial,
       maxOutputTokens: budget.nextMaxOutputTokens(),
@@ -110,16 +129,34 @@ export function createGuardianContext(
           metrics.llmErrors.inc({ reason: error.reason });
           if (error.usage !== undefined) await account(error.usage);
           // The output limit is what was left of the budget: cut there means budget spent.
-          if (budget.exceeded || (error.reason === 'truncated' && budget.spent)) {
-            throw new BudgetExceededError();
-          }
+          if (budget.exceeded || (error.reason === 'truncated' && budget.spent)) throw overrun();
+        }
+        // Aborted or lost after it was sent: the provider may charge it, so the project pays the
+        // most it can cost (AC-6.3).
+        if (!(error instanceof LlmError) || error.unanswered) {
+          const usage = estimateMaxUsage(request);
+          logger.warn(
+            { node: request.node, model: request.model, usage },
+            'LLM call ended without usage: charged an upper estimate',
+          );
+          await account(usage);
         }
         throw error;
       }
       await account(response.usage);
-      if (budget.exceeded) throw new BudgetExceededError();
+      if (budget.exceeded) throw overrun();
       return response;
     });
+  }
+
+  // One call at a time: each may use all the output left, so parallel calls would share it.
+  let lastCall: Promise<unknown> = Promise.resolve();
+  function complete<T>(
+    partial: Omit<LlmRequest<T>, 'maxOutputTokens' | 'signal'>,
+  ): Promise<LlmResponse<T>> {
+    const turn = lastCall.then(() => call(partial));
+    lastCall = turn.catch(() => undefined);
+    return turn;
   }
 
   const base: BaseRunContext = {
@@ -128,7 +165,11 @@ export function createGuardianContext(
     llmAllowed: run.llmAllowed,
     signal,
     node: withNodeSpan,
-    logger: deps.logger.child({ runId: run.id, kind }),
+    logger,
+    isOverBudget: () => overBudget,
+    callsSettled: async () => {
+      await lastCall;
+    },
   };
   const counted = (result: GroundingResult): GroundingResult => {
     if (!result.ok) metrics.groundingFailures.inc({ kind });
@@ -158,4 +199,30 @@ export function createRunContext(
   scope: ToolContext,
 ): RunContext {
   return createGuardianContext(deps, run, signal, scope).forExperiment(scope.experimentId);
+}
+
+/**
+ * Runs a graph and waits for its LLM calls to be accounted, so the reservation of the run is not
+ * freed before its cost is stored.
+ */
+export async function runGraph<T>(context: BaseRunContext, graph: () => Promise<T>): Promise<T> {
+  try {
+    return await graph();
+  } finally {
+    await context.callsSettled();
+  }
+}
+
+/**
+ * The same for a report or a chat answer: past its ceiling the run ends as `budget_exceeded`,
+ * even if the graph handled the error and returned something (AC-6.2). The guardian goes on with
+ * its fixed text (AC-3.5).
+ */
+export async function runGraphWithinBudget<T>(
+  context: BaseRunContext,
+  graph: () => Promise<T>,
+): Promise<T> {
+  const result = await runGraph(context, graph);
+  if (context.isOverBudget()) throw new BudgetExceededError();
+  return result;
 }

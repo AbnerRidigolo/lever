@@ -1,4 +1,4 @@
-import { agentReports, agentRuns, type Database } from '@lever/db';
+import { agentMessages, agentReports, agentRuns, type Database } from '@lever/db';
 import { and, eq, exists, lt } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 
@@ -24,8 +24,9 @@ export class StaleRuns {
     this.now = deps.now;
   }
 
-  /** Ends the stale runs, only those with a report of the experiment when one is given. */
-  async sweep(experimentId?: string): Promise<void> {
+  /** Ends the stale runs: all, those that write reports of an experiment, or a conversation's. */
+  async sweep(only: { experimentId?: string; conversationId?: string } = {}): Promise<void> {
+    const { experimentId, conversationId } = only;
     const stale = await this.db
       .select({ id: agentRuns.id, kind: agentRuns.kind })
       .from(agentRuns)
@@ -43,6 +44,19 @@ export class StaleRuns {
                     and(
                       eq(agentReports.agentRunId, agentRuns.id),
                       eq(agentReports.experimentId, experimentId),
+                    ),
+                  ),
+              ),
+          conversationId === undefined
+            ? undefined
+            : exists(
+                this.db
+                  .select({ id: agentMessages.id })
+                  .from(agentMessages)
+                  .where(
+                    and(
+                      eq(agentMessages.agentRunId, agentRuns.id),
+                      eq(agentMessages.conversationId, conversationId),
                     ),
                   ),
               ),

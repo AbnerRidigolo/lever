@@ -218,6 +218,32 @@ describe('AnthropicLlmClient', () => {
     expect((await failure(anthropic(50).complete(request()))).reason).toBe('timeout');
   });
 
+  it('004/AC-6.3: an error says whether the provider may have charged a call without usage', async () => {
+    stub.reply('hang');
+    expect(await failure(anthropic(50).complete(request()))).toMatchObject({ unanswered: true });
+    stub.reply({ body: { ...messageBody([text({ text: 'ok' })]), usage: null } });
+    expect(await failure(anthropic().complete(request()))).toMatchObject({ unanswered: true });
+    stub.reply({ status: 400, body: { type: 'error', error: { type: 'x', message: 'x' } } });
+    expect(await failure(anthropic().complete(request()))).toMatchObject({ unanswered: false });
+    // Nobody listens on this port any more: nothing was sent.
+    const closed = await startAnthropicStub();
+    await closed.close();
+    const nobody = new AnthropicLlmClient({
+      apiKey: 'sk-ant-fictitious',
+      timeoutMs: DEADLINE_MS,
+      baseUrl: closed.baseUrl,
+    });
+    expect(await failure(nobody.complete(request()))).toMatchObject({
+      reason: 'provider_error',
+      unanswered: false,
+    });
+    stub.reply('drop');
+    expect(await failure(anthropic().complete(request()))).toMatchObject({
+      reason: 'provider_error',
+      unanswered: true,
+    });
+  });
+
   it('004/NFR-010: a transient failure is retried once', async () => {
     stub.reply(
       { status: 500, body: { type: 'error', error: { type: 'api_error', message: 'x' } } },
