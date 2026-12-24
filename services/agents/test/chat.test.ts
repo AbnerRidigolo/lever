@@ -256,7 +256,64 @@ describe('chat stream', () => {
   });
 });
 
-describe('deadline', () => {
+describe('one question at a time', () => {
+  it('004/AC-5.5: a second question while one is answered gets 409 and is not stored', async () => {
+    const release = deferred();
+    const { ask, create, messages, run } = await setup(async (...args) => {
+      await release.promise;
+      return answered(...args);
+    });
+    const responses = await Promise.all([ask(), ask()]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const [accepted, refused] = z
+      .tuple([z.instanceof(Response), z.instanceof(Response)])
+      .parse(responses.sort((left, right) => left.status - right.status));
+    expect(await codeOf(refused)).toBe('conflict');
+    expect(await messages()).toHaveLength(1);
+    // Another conversation of the same person is free.
+    const other = createConversationResponseSchema.parse(await (await create()).json());
+    const parallel = await ask(other);
+    expect(parallel.status).toBe(200);
+
+    release.resolve();
+    await Promise.all([readStream(accepted), readStream(parallel)]);
+    expect((await readStream(await ask())).events.at(-1)?.event).toBe('done');
+    expect(await messages()).toHaveLength(4);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it('004/AC-5.5: an aborted question keeps the conversation busy until the graph stops, at most five minutes', async () => {
+    const clock = { now: new Date() };
+    const started = deferred<AbortSignal>();
+    const { ask, run, runs } = await setup(
+      ({ signal }) => {
+        started.resolve(signal);
+        return new Promise<never>(() => undefined);
+      },
+      { shutdownGraceMs: 1, now: () => clock.now },
+    );
+    const client = new AbortController();
+    await ask({}, QUESTION, client.signal);
+    const signal = await started.promise;
+    client.abort();
+    await vi.waitFor(() => {
+      expect(signal.aborted).toBe(true);
+    }, WAIT);
+    // This graph never stops, and could still write to the thread.
+    expect(await codeOf(await ask())).toBe('conflict');
+    expect(one(await runs()).status).toBe('running');
+
+    clock.now = new Date(clock.now.getTime() + 5 * 60_000 + 1);
+    run.mockImplementation(() => Promise.resolve({ status: 'failed', reason: 'grounding_failed' }));
+    const response = await ask();
+    expect(response.status).toBe(200);
+    await readStream(response);
+    expect((await runs()).map(({ failureReason }) => failureReason).sort()).toEqual([
+      'grounding_failed',
+      'interrupted',
+    ]);
+  });
+
   it('004/NFR-010: the error is sent at the deadline, before the graph stops', async () => {
     const stopped = deferred();
     const { ask, runs } = await setup(
@@ -276,6 +333,17 @@ describe('deadline', () => {
 });
 
 describe('core checks', () => {
+  it('004/AC-5.2: the core verifies the answer even if the graph did not', async () => {
+    const { ask, messages, runs } = await setup(() =>
+      Promise.resolve({ status: 'answered', text: 'Subiu 99%.', citations: [] }),
+    );
+    const { raw, events } = await readStream(await ask());
+    expect(events).toEqual([{ event: 'error', data: { code: 'grounding_failed' } }]);
+    expect(raw).not.toContain('99');
+    expect(await messages()).toHaveLength(1);
+    expect(one(await runs()).failureReason).toBe('grounding_failed');
+  });
+
   it('004/AC-6.3: questions abandoned before the answer spend the daily budget', async () => {
     const stub = await startAnthropicStub();
     try {
@@ -363,6 +431,8 @@ describe('messages', () => {
     expect(stored[1]?.citations).toEqual(CITATIONS);
     const runIds = (await runs()).map(({ id }) => id);
     expect(runIds).toContain(stored[1]?.agentRunId);
+    // The question points to its run, which tells whether the conversation is busy.
+    expect(stored[0]?.agentRunId).toBe(stored[1]?.agentRunId);
   });
 
   it("004/AC-5.3: another user's conversation answers 404", async () => {

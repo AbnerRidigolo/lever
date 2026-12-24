@@ -3,7 +3,7 @@ import type { Transaction } from '../budget/daily-budget.js';
 import { describeError } from '../errors.js';
 import { LlmError } from '../llm/types.js';
 import { currentTraceId, withRunSpan } from '../tracing.js';
-import type { RunContextDeps } from './run-context.js';
+import type { BaseRunContext, RunContextDeps } from './run-context.js';
 import type { AdmittedRun, RunEnding } from './run-store.js';
 
 export type AbortCause = 'timeout' | 'interrupted' | 'client_disconnected';
@@ -35,6 +35,12 @@ export function endingOf(error: unknown): RunEnding {
     return { status: 'failed', failureReason: `llm_${error.reason}` };
   }
   return { status: 'failed', failureReason: 'internal' };
+}
+
+/** Ending of a run whose graph returned a text that the verifier of the core rejects. */
+export function groundingFailed(context: BaseRunContext): WorkResult {
+  context.logger.warn('the graph returned a text that fails the grounding check');
+  return { ending: { status: 'failed', failureReason: 'grounding_failed' } };
 }
 
 const abortErrorOf = (signal: AbortSignal): Error =>

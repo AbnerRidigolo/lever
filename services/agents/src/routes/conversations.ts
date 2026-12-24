@@ -1,4 +1,4 @@
-import { agentConversations, agentMessages } from '@lever/db';
+import { agentConversations, agentMessages, agentRuns } from '@lever/db';
 import {
   chatMessageRequestSchema,
   citationSchema,
@@ -15,8 +15,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 
 import { consoleUserOf, requireConsoleUser, requireExperimentAccess } from '../auth.js';
+import type { Transaction } from '../budget/daily-budget.js';
 import { describeError } from '../errors.js';
-import { executeRun, RunAbortedError, type RunSignals } from '../runs/execute.js';
+import { executeRun, groundingFailed, RunAbortedError, type RunSignals } from '../runs/execute.js';
 import { createRunContext, runGraphWithinBudget } from '../runs/run-context.js';
 import type { AdmittedRun, RunEnding } from '../runs/run-store.js';
 import type { RunServices } from '../runs/services.js';
@@ -43,13 +44,29 @@ const errorEvent = (ending: RunEnding | null): ChatStreamEvent => ({
   data: { code: errorCodeOf(ending) },
 });
 
+/**
+ * One question at a time: the memory of the graph has a single thread per conversation, and two
+ * runs on it would lose messages (AC-5.5).
+ */
+async function requireIdleConversation(tx: Transaction, conversationId: string): Promise<void> {
+  const [busy] = await tx
+    .select({ id: agentRuns.id })
+    .from(agentMessages)
+    .innerJoin(agentRuns, eq(agentRuns.id, agentMessages.agentRunId))
+    .where(and(eq(agentMessages.conversationId, conversationId), eq(agentRuns.status, 'running')))
+    .limit(1);
+  if (busy !== undefined) {
+    throw new HttpError('conflict', 'The previous question is still being answered');
+  }
+}
+
 /** Conversation routes of section 10 (US-5). */
 export const conversationRoutes: FastifyPluginAsync<{
   services: RunServices;
   serviceToken: string;
   keepAliveMs?: number;
 }> = (app, { services, serviceToken, keepAliveMs = DEFAULT_KEEP_ALIVE_MS }) => {
-  const { db, store, active, context, deadlinesMs } = services;
+  const { db, store, active, stale, context, deadlinesMs } = services;
   const preHandler = requireConsoleUser(serviceToken);
 
   app.post<{ Params: { experimentId: string } }>(
@@ -112,15 +129,19 @@ export const conversationRoutes: FastifyPluginAsync<{
       const { environmentId } = conversation;
       const scope = await requireAnalysisScope(db, { projectId, environmentId, experimentId });
 
+      await stale.sweep({ conversationId: threadId });
       let run: AdmittedRun;
       try {
         run = await store.admit(
           { projectId, environmentId, kind: 'chat', promptVersion: chat.promptVersion },
-          async (tx) => {
+          async (tx, agentRunId) => {
+            // Under the lock of the project, so two questions cannot both pass.
+            await requireIdleConversation(tx, threadId);
             await tx.insert(agentMessages).values({
               conversationId: threadId,
               role: 'user',
               content: question,
+              agentRunId,
             });
           },
         );
@@ -156,6 +177,8 @@ export const conversationRoutes: FastifyPluginAsync<{
                 return { ending: { status: 'failed', failureReason: result.reason } };
               }
               const { text, citations } = answerSchema.parse(result);
+              // The graph verifies too, to revise; what is sent never depends on it (AC-5.2).
+              if (!runContext.verifyText(text, citations).ok) return groundingFailed(runContext);
               answer = { text, citations };
               return {
                 ending: { status: 'succeeded' },

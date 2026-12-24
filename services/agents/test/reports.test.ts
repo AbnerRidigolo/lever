@@ -339,6 +339,16 @@ describe('failures', () => {
     expect(errorOf(await get(reportId)).details).toEqual([{ path: 'status', message: 'failed' }]);
   });
 
+  it('004/AC-2.1: the core verifies the report even if the graph did not', async () => {
+    const findings = [{ text: 'Subiu 99%.', citations: [] }];
+    const { post } = await setup(() =>
+      Promise.resolve({ status: 'ready', report: reportBody({ findings }) }),
+    );
+    const { report, run } = await waitForStatus(created(await post()).reportId, 'failed');
+    expect(report.body).toBeNull();
+    expect(run.failureReason).toBe('grounding_failed');
+  });
+
   it('004/AC-6.3: an exhausted daily budget answers 429 budget_exhausted', async () => {
     const { post, project, run } = await setup(ready, { dailyBudgetUsd: 0.01 });
     const response = await post();

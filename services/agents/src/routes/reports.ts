@@ -16,7 +16,7 @@ import {
   requireExperimentAccess,
   requireProjectRole,
 } from '../auth.js';
-import { executeRun, type WorkResult } from '../runs/execute.js';
+import { executeRun, groundingFailed, type WorkResult } from '../runs/execute.js';
 import { createRunContext, runGraphWithinBudget } from '../runs/run-context.js';
 import type { AdmittedRun } from '../runs/run-store.js';
 import type { RunServices } from '../runs/services.js';
@@ -100,6 +100,8 @@ async function writeReport(
     return { ending: { status: 'failed', failureReason: result.reason } };
   }
   const report = agentReportSchema.parse(result.report);
+  // The graph verifies too, to revise; what is stored never depends on it (AC-2.1).
+  if (!context.verifyReport(report).ok) return groundingFailed(context);
   return {
     ending: { status: 'succeeded' },
     alongside: async (tx) => {
