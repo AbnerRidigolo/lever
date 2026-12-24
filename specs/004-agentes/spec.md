@@ -91,7 +91,7 @@ Como editor, quero ser avisado e ter um rollback pronto para aprovar quando uma 
 Como editor, quero decidir o que acontece, com contexto suficiente.
 
 - **AC-4.1** O console lista os pedidos `pending` do projeto, com experimento, motivo, justificativa do agente e links para os resultados citados.
-- **AC-4.2** Aprovar um `rollback` executa, pela Server Action do console com o usuário autenticado, a mesma transição que o editor faria à mão (experimento para `stopped` e tráfego 100% no controle, conforme a spec 001), gera auditoria com o autor humano e marca o pedido `approved` com `decidedBy`.
+- **AC-4.2** Aprovar um `rollback` executa, pela Server Action do console com o usuário autenticado, a mesma transição que o editor faria à mão (experimento para `completed` só no ambiente do pedido, com tráfego 100% no controle, conforme a spec 001), gera auditoria com o autor humano e marca o pedido `approved` com `decidedBy`.
 - **AC-4.3** Recusar marca o pedido `rejected` com motivo opcional; nada muda no experimento.
 - **AC-4.4** Leitor vê os pedidos, mas não aprova nem recusa (403).
 - **AC-4.5** `services/agents` não tem credencial de escrita em `flags`, `experiments`, `model_deployments` nem em nenhuma tabela fora das suas (seção 7.1); um teste de integração com o papel de banco do serviço comprova que o `UPDATE` em `experiments` falha.
@@ -119,7 +119,7 @@ Como autor do projeto, quero saber quanto os agentes gastam e que nunca passem d
 
 | ID     | Requisito |
 | ------ | --------- |
-| FR-001 | `services/agents` expõe as rotas da seção 10, com auth de usuário do console (sessão repassada pelo console) ou de serviço (job de análise), `/metrics`, `/healthz` e OpenTelemetry. |
+| FR-001 | `services/agents` expõe as rotas da seção 10, com token de serviço (console e job de análise); nas rotas de usuário o console envia também `X-Lever-User-Id`, tirado da sessão, e o serviço confere o papel em `project_members`, `/metrics`, `/healthz` e OpenTelemetry. |
 | FR-002 | O agente analista gera pareceres estruturados (`agentReportSchema`) a partir dos resultados gravados pela estatística da spec 002. |
 | FR-003 | Regras de decisão (SRM, tamanho planejado, proteção) são aplicadas em código sobre a saída do LLM. |
 | FR-004 | Um verificador de grounding determinístico confere todo número de todo texto gerado contra as citações. |
@@ -137,7 +137,7 @@ Como autor do projeto, quero saber quanto os agentes gastam e que nunca passem d
 | ID      | Requisito | Como medir |
 | ------- | --------- | ---------- |
 | NFR-001 | Parecer: p95 abaixo de 60 s do pedido ao `ready` | Métrica `agents_run_duration_seconds` em eval real |
-| NFR-002 | Chat: primeiro token em menos de 3 s (p95); resposta completa em menos de 20 s (p95) | Métrica do serviço; eval real |
+| NFR-002 | Chat: cabeçalhos do stream em menos de 1 s (p95); resposta completa e já verificada em menos de 20 s (p95) | Métrica do serviço; eval real |
 | NFR-003 | Guardião: decisão e pedido criados em menos de 10 s após o fim da análise, com ou sem LLM | Teste de integração com LLM falso; métrica |
 | NFR-004 | Orçamento por execução: até 30 mil tokens de entrada e 4 mil de saída no parecer; 15 mil/2 mil por mensagem de chat; teto diário por projeto configurável (padrão US$ 2) | Teste unitário do contador; métrica de custo |
 | NFR-005 | Grounding: 100% dos números citados conferidos; 0 números sem origem no eval set | Eval set no CI |
@@ -230,9 +230,9 @@ Citation = { source: 'experiment_result'|'srm_check'|'analysis_run'|'experiment_
 
 POST /v1/guardian/runs   (token de serviço)   { analysisRunId } → 202 { runId }
 
-POST /v1/experiments/:experimentId/conversations                    → 201 { conversationId }
+POST /v1/experiments/:experimentId/conversations                    { environment } → 201 { conversationId }
 POST /v1/experiments/:experimentId/conversations/:id/messages        { content }
-→ 200 text/event-stream: event: token {text} | event: citations {Citation[]} | event: error {code} | event: done
+→ 200 text/event-stream: event: token {text} | event: citations {Citation[]} | event: error {code} | event: done {}
 
 Erros no formato de packages/schemas/errors.ts.
 ```
@@ -295,3 +295,5 @@ Todas aprovadas pelo autor em 23/12/2026 com a recomendação original. Os IDs Q
 | Q11 | Parecer automático após análise | Não por padrão; parecer sob demanda do editor e guardião automático | US-1, US-3 |
 | Q12 | Idioma | Português, fixo nesta fase | US-1 |
 | Q13 | Orçamento e expiração | US$ 2/dia por projeto e expiração em 72 h como padrão, configuráveis por variável de ambiente | NFR-004, AC-4.6 |
+
+**Emendas de 24/12/2026**, aprovadas com os planos da `agents-core` e da `console-004`: AC-4.2 usa `completed` (`stopped` não existe na spec 001); FR-001 descreve a autenticação por token de serviço mais id do usuário; NFR-002 passa a medir a resposta já verificada, porque o texto só é enviado depois do grounding; criar conversa recebe `{ environment }`; `done` leva `data: {}`; `summary` e `caveats` só podem conter números já citados em algum achado (AC-2.1).

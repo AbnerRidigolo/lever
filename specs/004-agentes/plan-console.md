@@ -6,10 +6,16 @@
 | ----------- | ------------------------------------------------------------------------------------------------------------ |
 | Spec        | `specs/004-agentes/spec.md` (aprovada em 23/12/2026, Q1 a Q13 como recomendado)                              |
 | Etapa       | `console-004` (seção 13, ordem 2): aba "Parecer", chat (SSE), fila de aprovações e Server Action de rollback |
-| Status      | Rascunho, aguardando aprovação do autor (D1 a D11)                                                           |
+| Status      | **Aprovado em 24/12/2026** (D1 a D11, como recomendado; ver ajustes abaixo)                                  |
 | Escopo      | `apps/console` e, só pela dependência da D10, `pnpm-lock.yaml`                                               |
 | Depende de  | `base-004` mesclada (contratos, tabelas `agent_*`, `agent_action_request` auditado, fixtures)                |
 | Desbloqueia | `quality-004` (E2E com o serviço real)                                                                       |
+
+**Ajustes na aprovação:**
+
+- `createConversationRequestSchema`, `data: {}` no `done` e `grounding_failed` já vêm de `packages/schemas` (D12 do `plan-agents-core.md`); não criar o schema local da D4.
+- O parser de SSE ignora linhas de comentário (`: keep-alive`), com teste na T8.
+- Esta worktree escreve a ADR-017 (agentes só propõem), junto da T7.
 
 **Objetivo:** dar ao console, sem tocar em `packages/schemas`, `packages/db` nem criar migration:
 

@@ -6,7 +6,7 @@
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Spec        | `specs/004-agentes/spec.md` (aprovada em 23/12/2026)                                                                                     |
 | Etapa       | `agents-core` (seção 13, ordem 1): Fastify, auth, `LlmClient` (real, falso, gravado), ferramentas, grounding, orçamento, métricas e OTel |
-| Status      | **Aguardando aprovação de D1 a D17**                                                                                                     |
+| Status      | **Aprovado em 24/12/2026** (D1 a D17, como recomendado)                                                                                  |
 | Escopo      | `services/agents/**`, `pnpm-lock.yaml` e os arquivos pequenos de infra da seção 2                                                        |
 | Depende de  | `base-004` mesclada e, se aprovado, o PR preparatório da D12                                                                             |
 | Desbloqueia | `agents-graphs`, `analysis-hook`; `console-004` contra as rotas                                                                          |
