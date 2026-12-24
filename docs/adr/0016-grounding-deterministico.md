@@ -17,7 +17,9 @@ Um parecer com um número inventado é pior do que nenhum parecer: ele parece an
 - **Tolerância só de exibição.** Meia unidade da última casa escrita, até 5% do valor gravado. Contagens são exatas, e um valor diferente de zero não pode aparecer como zero.
 - **Nenhuma ferramenta de cálculo.** As ferramentas só devolvem valores já gravados pela estatística. Um número derivado reprova, mesmo com a conta certa.
 - **Na dúvida, reprova.** O extrator é uma lista de permissão: um numeral só é lido em formato, unidade e vizinhança conhecidos. Todo o resto reprova, como frações, "metade", "15k" e números por extenso, menos contagens de dois a dez antes de um substantivo conhecido ("duas variantes"). Uma lista de proibição deixava passar cada forma não prevista.
-- **Sinal ao pé da letra (D8).** Uma palavra de queda exige valor negativo, seja qual for o campo citado. Por isso "caiu para 11,2%" reprova. Aceitar níveis ("para", "de X para Y") depende de decisão do autor; a regra está em uma função, `signMatches`.
+- **Sinal ao pé da letra (D8).** Uma palavra de queda exige valor negativo, seja qual for o campo citado. Por isso "caiu para 11,2%" reprova. Aceitar níveis ("para", "de X para Y") depende de decisão do autor; a regra está em uma função, `signMatches`. Não contam como queda a palavra negada logo antes, a comparação de um valor-p, do alfa ou do poder, e `limite inferior`.
+- **Direção por lista de permissão.** Além da D8, um efeito sem sinal só passa se uma palavra conhecida o governa: de alta ou neutra ("efeito de") quando é positivo, de queda quando é negativo. Uma lista de palavras de perda sempre deixa escapar a próxima ("prejudicou", "corroeu"). O sinal explícito dispensa a palavra.
+- **Dois corpora versionados.** `test/grounding-corpus.ts` guarda frases corretas que precisam passar e frases erradas que precisam reprovar. Quando os dois objetivos entram em conflito, vale a segurança.
 - **O núcleo confere de novo.** O grafo usa o verificador para revisar o texto, mas o serviço repete a verificação antes de gravar ou enviar.
 - **Resumo e ressalvas** não têm citações no contrato. Só podem repetir números citados em algum achado.
 - **Decisões por regra.** SRM, tamanho planejado e métrica de proteção são regras em código (`rules.ts`, do autor) aplicadas sobre a saída do modelo.
@@ -32,6 +34,6 @@ Um parecer com um número inventado é pior do que nenhum parecer: ele parece an
 ## Consequências
 
 - **Limite conhecido.** O verificador não sabe se a frase atribui o número à métrica ou à variante certa, nem interpreta negações. O eval set cobre isso.
-- Reprova textos corretos em formatos que ele não aceita, como `1–2%`, `p < 0,0001`, `15.010 pedidos`, "caiu para 11,2%" e "intervalo de 95%". Os prompts precisam evitá-los; a lista está no README do serviço.
+- Reprova textos corretos em formatos que ele não aceita, como `1–2%`, `p < 0,0001`, `15.010 pedidos`, "caiu para 11,2%", "melhorou 12%" e "95% de confiança". Os prompts precisam evitá-los; a lista está no README do serviço.
 - O texto só é enviado depois de verificado por inteiro, então o chat não transmite palavra por palavra (NFR-002).
 - Métricas offline de modelos, pesos das variantes e contagens do SRM são lidos, mas não podem ser citados. Mudar isso exige uma fonte nova em `packages/schemas`.
