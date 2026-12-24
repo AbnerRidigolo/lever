@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'model_version_not_found',
   'no_analysis_run',
   'budget_exhausted',
+  'grounding_failed',
 ] as const;
 export const errorCodeSchema = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
@@ -31,6 +32,7 @@ export const ERROR_HTTP_STATUS = {
   model_version_not_found: 404,
   no_analysis_run: 409,
   budget_exhausted: 429,
+  grounding_failed: 500, // Only sent inside the chat stream (spec 004).
 } as const satisfies Record<ErrorCode, number>;
 
 export const errorDetailSchema = z.object({
