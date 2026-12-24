@@ -3,7 +3,13 @@ import type { Citation } from '@lever/schemas';
 import { describe, expect, it } from 'vitest';
 
 import { verifyReport } from '../src/grounding/report.js';
-import { verifyText, type GroundingResult } from '../src/grounding/verify.js';
+import { MAX_TEXT_LENGTH } from '../src/grounding/normalize.js';
+import {
+  MAX_EXCERPT_LENGTH,
+  MAX_PROBLEMS,
+  verifyText,
+  type GroundingResult,
+} from '../src/grounding/verify.js';
 import { ReadLedger } from '../src/tools/ledger.js';
 import { effectUnit, metricUnit } from '../src/tools/units.js';
 
@@ -43,6 +49,8 @@ function buildLedger(): ReadLedger {
   ledger.recordValues('experiment_plan', plan, {
     plannedSampleSize: { value: 14_748, unit: 'count' },
     alpha: { value: 0.05, unit: 'proportion' },
+    minimumDetectableEffect: { value: 0.02, unit: 'relative' },
+    power: { value: 0.8, unit: 'proportion' },
   });
   ledger.recordIdentifiers('checkout-conversion', 'v2');
   ledger.recordDates(new Date('2026-12-01T00:00:00.000Z'));
@@ -102,10 +110,10 @@ describe('citations', () => {
 describe('values', () => {
   it('004/AC-2.2: display rounding passes and a wrong last digit fails', () => {
     const p = result(conversion, 'pValueAdjusted');
-    for (const text of ['p = 0,0011', 'p = 0.001', 'p = 1,1e-3', 'p = 0,00110']) {
+    for (const text of ['p = 0,0011', 'p = 1,1e-3', 'p = 0,00110']) {
       expect(check(text, p)).toEqual([]);
     }
-    for (const text of ['p = 0,0012', 'p = 0,002', 'p = 0,00111']) {
+    for (const text of ['p = 0,0012', 'p = 0,002', 'p = 0.001', 'p = 0,00111']) {
       expect(check(text, p)).toEqual(['mismatch']);
     }
     const rate = result(conversion, 'value');
@@ -165,8 +173,6 @@ describe('values', () => {
     for (const text of ['queda de 12%', 'variação de -12%']) {
       expect(check(text, positive)).toEqual(['wrong_sign']);
     }
-    // A level is not a change: a rate may fall to a positive value.
-    expect(check('A taxa caiu para 11,2%.', result(conversion, 'value'))).toEqual([]);
     // The interval keeps its own signs beside a clause of decrease.
     expect(
       check(
@@ -176,6 +182,81 @@ describe('values', () => {
         result(errorRate, 'ciHigh'),
       ),
     ).toEqual([]);
+  });
+
+  it('004/AC-2.2: a decrease word requires a negative value for any cited field', () => {
+    const plannedAlpha = cite('experiment_plan', plan, 'alpha');
+    const mde = cite('experiment_plan', plan, 'minimumDetectableEffect');
+    // Literal D8. A level (`para`) is rejected too, until the author decides otherwise.
+    expect(check('A taxa caiu para 11,2%.', result(conversion, 'value'))).toEqual(['wrong_sign']);
+    expect(check('A conversão teve queda de 11,2%.', result(conversion, 'value'))).toEqual([
+      'wrong_sign',
+    ]);
+    expect(check('A variante perdeu 15.010 usuários.', result(conversion, 'users'))).toEqual([
+      'wrong_sign',
+    ]);
+    expect(check('Queda de 5% na conversão.', plannedAlpha)).toEqual(['wrong_sign']);
+    expect(check('A conversão caiu 2%.', mde)).toEqual(['wrong_sign']);
+  });
+
+  it.each([
+    'A conversão caiu (12%).',
+    'Queda na conversão (12%; efeito claro).',
+    'A conversão caiu: 12%.',
+    'A conversão caiu, no período, 12%.',
+    'A conversão caiu e ficou em 12%.',
+    'A conversão caiu aprox. 12%.',
+    'Quedas:\n- conversão, 12%',
+    'Foi 12%, uma queda.',
+    'A conversão encolheu 12%.',
+    'A conversão despencou 12%.',
+    'A conversão desceu 12%.',
+    'A conversão contraiu 12%.',
+    'Houve retração de 12%.',
+    'The conversion shrank 12%.',
+    'variação de \u221212%',
+    'variação de \uff0d12%',
+  ])('004/AC-2.2: a positive effect told as a decrease fails: %s', (text) => {
+    expect(check(text, result(conversion, 'deltaRel'))).toEqual(['wrong_sign']);
+  });
+
+  it('004/AC-2.2: a negative effect told as an increase fails', () => {
+    const effect = result(errorRate, 'deltaRel');
+    for (const text of ['a taxa subiu 1% abaixo do plano', 'aumento menor que o previsto de 1%']) {
+      expect(check(text, effect)).toEqual(['wrong_sign']);
+    }
+  });
+
+  it('004/AC-2.2: each clause and each labelled number keeps its own direction', () => {
+    const up = result(conversion, 'deltaRel');
+    const down = result(errorRate, 'deltaRel');
+    expect(check('A conversão subiu 12% e a taxa de erro caiu 1%.', up, down)).toEqual([]);
+    expect(check('A taxa caiu 1%. A conversão subiu 12%.', up, down)).toEqual([]);
+    expect(
+      check('A taxa caiu 1% (p = 0,0011).', down, result(conversion, 'pValueAdjusted')),
+    ).toEqual([]);
+    // The label must agree with the field.
+    expect(check('Queda, com IC de 12%.', up)).toEqual(['wrong_sign']);
+  });
+
+  it('004/AC-2.2: one digit does not stand for a distant value', () => {
+    const srm = cite('srm_check', ids.srmCheck, 'pValue');
+    expect(check('p = 1', srm)).toEqual(['mismatch']);
+    expect(check('p = 0,9', srm)).toEqual([]);
+    const power = cite('experiment_plan', plan, 'power');
+    expect(check('poder de 1', power)).toEqual(['mismatch']);
+    expect(check('poder de 1e2%', power)).toContain('unverifiable');
+    expect(check('R$ 1 mil', result(revenue, 'value'))).toEqual(['mismatch']);
+  });
+
+  it('004/AC-2.2: an amount reads an ambiguous separator as grouping', () => {
+    const amounts = new ReadLedger();
+    amounts.recordValues('experiment_result', conversion, {
+      value: { value: 15.01, unit: 'amount' },
+    });
+    const citation = { ...result(conversion, 'value'), value: 15.01 };
+    expect(codes(verifyText('R$ 15.010', [citation], amounts))).not.toEqual([]);
+    expect(codes(verifyText('R$ 15,01', [citation], amounts))).toEqual([]);
   });
 
   it('004/AC-2.2: a sentence that ends in p.p. ends the clause', () => {
@@ -271,6 +352,24 @@ describe('results', () => {
         },
       ],
     });
+  });
+
+  it('004/AC-2.3: the size of the problems is bounded', () => {
+    const outcome = verifyText('1 '.repeat(3_900), [], ledger);
+    if (outcome.ok) throw new Error('expected problems');
+    expect(outcome.problems).toHaveLength(MAX_PROBLEMS);
+    for (const { excerpt } of outcome.problems) {
+      expect(excerpt.length).toBeLessThanOrEqual(MAX_EXCERPT_LENGTH);
+    }
+    const long = verifyText(`${'palavra '.repeat(40)}777 ${'palavra '.repeat(40)}`, [], ledger);
+    expect(long.ok ? '' : long.problems[0]?.excerpt).toContain('777');
+  });
+
+  it('004/NFR-005: a long text is rejected without being read, and spaces are cheap', () => {
+    expect(check('a'.repeat(MAX_TEXT_LENGTH + 1))).toEqual(['too_long']);
+    // Quadratic before: this took seconds at 80,000 spaces. The size is now capped as well.
+    const spaces = ' '.repeat(MAX_TEXT_LENGTH - 20);
+    expect(check(`subiu${spaces}777 usuários`)).toEqual(['uncited']);
   });
 
   it('004/NFR-005: text without numbers passes', () => {
