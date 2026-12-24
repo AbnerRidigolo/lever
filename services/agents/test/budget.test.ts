@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { getEventListeners } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 
 import { agentRuns } from '@lever/db';
@@ -217,6 +218,11 @@ const answer = (spent: Partial<LlmUsage>): FakeStep => ({
   output: { text: 'ok' },
   usage: usage(spent),
 });
+
+async function admitNew() {
+  const { run } = await newRun();
+  return { admitted: await createStore(2).store.admit(run) };
+}
 
 describe('execution of a run', () => {
   const signals = { signal: new AbortController().signal };
@@ -440,6 +446,27 @@ describe('execution of a run', () => {
     expect((await readRun(admitted.id)).model).toBeNull();
     await store.recordCall(admitted, MODELS.report, usage({ inputTokens: 500 }));
     expect(await readRun(admitted.id)).toMatchObject({ model: MODELS.report, inputTokens: 500 });
+  });
+
+  it('004/NFR-010: a finished run leaves no listener on the signals it was given', async () => {
+    const { deps } = await contextFor((await admitNew()).admitted, []);
+    const controller = new AbortController();
+    const giveUp = new AbortController();
+    const works: (() => Promise<{ ending: { status: 'succeeded' } }>)[] = [
+      () => Promise.resolve({ ending: { status: 'succeeded' } }),
+      () => Promise.reject(new Error('bug')),
+    ];
+    for (const work of works) {
+      const { admitted } = await admitNew();
+      let during = 0;
+      await executeRun(deps, admitted, { signal: controller.signal, giveUp: giveUp.signal }, () => {
+        during = getEventListeners(giveUp.signal, 'abort').length;
+        return work();
+      });
+      expect(during).toBe(1);
+      expect(getEventListeners(giveUp.signal, 'abort')).toHaveLength(0);
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+    }
   });
 
   it('004/NFR-010: an aborted run ends when its work settles, or when the process gives up', async () => {

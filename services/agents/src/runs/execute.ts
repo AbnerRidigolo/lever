@@ -49,20 +49,6 @@ const abortErrorOf = (signal: AbortSignal): Error =>
 /** A call, so the compiler does not remember the answer across an `await`. */
 const isAborted = (signal: AbortSignal): boolean => signal.aborted;
 
-const whenAborted = (signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) resolve();
-    else {
-      signal.addEventListener(
-        'abort',
-        () => {
-          resolve();
-        },
-        { once: true },
-      );
-    }
-  });
-
 export interface RunSignals {
   /** Tells the work to stop: deadline, shutdown or a client that left. */
   signal: AbortSignal;
@@ -86,24 +72,28 @@ async function untilSettled<T>(
     onAborted?.(endingOf(error));
     throw error;
   }
-  const settled = new AbortController();
-  void whenAborted(signal).then(() => {
-    if (!settled.signal.aborted) onAborted?.(endingOf(abortErrorOf(signal)));
-  });
-  const working = work().finally(() => {
-    settled.abort();
-  });
-  const result = await Promise.race([
-    working.then(
-      (value) => ({ value }),
-      (error: unknown) => ({ error }),
-    ),
-    ...(giveUp === undefined ? [] : [whenAborted(giveUp).then(() => ({ error: undefined }))]),
-  ]);
-  // The abort wins over whatever the work returned or threw afterwards.
-  if (isAborted(signal)) throw abortErrorOf(signal);
-  if ('value' in result) return result.value;
-  throw result.error;
+  const onAbort = (): void => {
+    onAborted?.(endingOf(abortErrorOf(signal)));
+  };
+  let stopWaiting: () => void = () => undefined;
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      stopWaiting = () => {
+        reject(abortErrorOf(signal));
+      };
+      giveUp?.addEventListener('abort', stopWaiting, { once: true });
+      if (giveUp?.aborted === true) stopWaiting();
+      work().then(resolve, reject);
+    }).finally(() => {
+      // The abort wins over whatever the work returned or threw afterwards.
+      if (isAborted(signal)) throw abortErrorOf(signal);
+    });
+  } finally {
+    // `giveUp` lives as long as the process: a listener left there would keep every result.
+    signal.removeEventListener('abort', onAbort);
+    giveUp?.removeEventListener('abort', stopWaiting);
+  }
 }
 
 /**
