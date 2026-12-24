@@ -161,6 +161,7 @@ export const MUST_PASS: readonly string[] = [
   'A amostra tem 15.010 usuários na variante e 15.000 no controle.',
   'Foram excluídos 37 usuários expostos a mais de uma variante.',
   // Other wordings of the same facts.
+  'O efeito vai de 0,55 a 1,93 p.p.',
   'A variante multi-step elevou a conversão de 10% para 11,24%, um aumento relativo de 12,4%.',
   'O ganho absoluto é de 1,24 p.p., com IC de 95% entre 0,55 e 1,93 p.p.',
   'O resultado é significativo: p ajustado de 0,0011, abaixo do alfa de 0,05.',
@@ -291,6 +292,14 @@ export const INVERTED_FINE: readonly string[] = [
   'A taxa de erro não caiu 1%.',
   'A taxa de erro mudou 1%, sem redução de usuários.',
   // Other wordings, by the implementer.
+  'O aumento esperado não veio: 12,4%.',
+  'O aumento não foi de 12,4%.',
+  'O efeito foi oposto: 12,4%.',
+  'O efeito é de 12,4% para baixo.',
+  'O efeito foi de 12,4% a menos.',
+  'A diferença é de 12,4%, a favor do controle.',
+  'O resultado favorece o controle, com diferença de 12,4%.',
+  'Quem subiu 12,4% foi o controle.',
   'A variante venceu o controle, que ganhou 12,4%.',
   'A conversão sofreu 12,4%.',
   'A conversão ficou 12,4% pior.',

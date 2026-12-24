@@ -17,7 +17,7 @@ const DECREASE = wordPattern([
   '(?:derrub|corro|arruin|destru|compromet)\\p{L}*|cort(?:ou|a|es?|ar|aram)',
   'ca(?:i|iu|em|iram|ir|indo|ia|iam|id[oa]s?)|desc(?:e|em|eu|er|eram|ia|iam|endo|id[oa]s?)',
   'baix(?:a|as|ou|am|aram|ar|ando)|(?<!(?:pelo|ao) )menos|menor(?:es)?|inferior(?:es)?',
-  'abaixo|aquem|atras|negativ[oa]s?|pior(?:es|a|ou|aram|ar)?|frac[oa]s?',
+  'para baixo|downwards?|abaixo|aquem|atras|negativ[oa]s?|pior(?:es|a|ou|aram|ar)?|frac[oa]s?',
   '(?:decreas|declin|dropp|reduc|shr[aiu]nk|plung|plumm|tumbl|slump|contract|dimin|dwindl)\\p{L}*',
   'drops?|f[ae]ll(?:s|en|ing)?|lower(?:s|ed|ing)?|(?<!at )less|fewer|down|below|under|negative',
   'los(?:s|ses|t|e|es|ing)|s[aiu]nk(?:s|ing)?|slid(?:e|es|ing)?|slipp?(?:s|ed|ing)?|dip(?:s|ped)?',
@@ -181,7 +181,7 @@ export function readDirections(
 /** Words that may stand between a cue and its number without changing what it says. */
 const LINKS = list(`
   a o as os um uma ao aos de do da dos das em no na nos nas por para e ou entre que se com
-  foi e era ficou fica esta sao seria representa equivale equivalente corresponde isto ou seja
+  foi vai varia e era ficou fica esta sao seria representa equivale equivalente corresponde isto ou seja
   cerca aproximadamente quase exatamente apenas respeito relacao comparacao sobre contra ate
   estimado estimada observado observada medido medida relativo relativa absoluto absoluta medio
   media pontual total bruto bruta periodo analise ajustado ajustada significativo significativa
@@ -255,9 +255,9 @@ const TREATMENT = /(?<![\p{L}\p{N}])(?:variante|tratamento|variant|treatment)(?!
 const AS_REFERENCE =
   /(?:(?:que|contra|sobre|versus|vs\.?|than|over|against|frente|vs) (?:a |ao |o |the )?|(?:relacao|comparacao|comparad[oa]|respeito|frente|compared) (?:ao |com o |a |to |with )(?:the )?|(?:acima|above|superior|maior|diferente) (?:do |ao |a do |the )?(?:que (?:o |a do )?)?|que [ao] do |diferencas? (?:\p{L}+ )?(?:para|do|ao|com) (?:o )?|\p{N}[%.]*(?: p\.p\.?)? do |entre [^.;]{0,60} e o |super(?:ou|a|ar|aram) o )$/u;
 
-/** `diferença contra a variante`. */
+/** `diferença contra a variante`, `, a favor do controle`: anywhere in the clause. */
 const AGAINST_VARIANT =
-  /(?:contra|against) (?:a |o |the )?(?:variante|tratamento|variant|treatment)/u;
+  /(?:contra|against) (?:a |o |the )?(?:variante|tratamento|variant|treatment)|(?:favor (?:do|of)(?: the)?|favorec\p{L}+ o|favou?rs? the) (?:grupo (?:de )?)?(?:controle|control)/u;
 
 /**
  * Whether the sentence is about the control: `o controle subiu 12%` states the opposite of an
@@ -271,7 +271,7 @@ function isAboutControl(
   // Up to the end of the phrase: `12% maior no controle, ...`.
   const rest = /^[^,;:.\n]*/u.exec(folded.slice(number.end, clause.end))?.[0].length ?? 0;
   const text = folded.slice(clause.start, number.end + rest);
-  if (AGAINST_VARIANT.test(text)) return true;
+  if (AGAINST_VARIANT.test(folded.slice(clause.start, clause.end))) return true;
   const after = number.end - clause.start;
   const mentions = [...text.matchAll(CONTROL)].filter(
     ({ index }) =>
