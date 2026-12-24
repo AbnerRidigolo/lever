@@ -278,9 +278,11 @@ describe('derived numbers', () => {
     expect(check('metade dos usuários', result(conversion, 'users'))).toEqual(['unverifiable']);
   });
 
-  it('004/AC-2.5: a 95% confidence level derived from alpha fails', () => {
+  it('004/AC-2.5: only an interval may state its 95% level', () => {
     const alpha = cite('experiment_plan', plan, 'alpha');
-    expect(check('intervalo de 95%', alpha)).toEqual(['mismatch']);
+    expect(check('intervalo de 95%', alpha)).toEqual([]);
+    expect(check('com 95% de confiança', alpha)).toEqual(['mismatch']);
+    expect(check('intervalo de 90%', alpha)).toEqual(['mismatch']);
     expect(check('alfa de 5%', alpha)).toEqual([]);
   });
 });

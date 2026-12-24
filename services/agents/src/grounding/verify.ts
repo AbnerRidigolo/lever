@@ -1,7 +1,7 @@
 import type { Citation } from '@lever/schemas';
 
 import type { ReadLedger, ReadValue, ValueUnit } from '../tools/ledger.js';
-import { signMatches, splitClauses, type Direction } from './direction.js';
+import { isIntervalLevel, readDirections, signMatches, type DirectionText } from './direction.js';
 import { extractNumbers, type ExtractedNumber, type WrittenUnit } from './extract.js';
 import { MAX_TEXT_LENGTH } from './normalize.js';
 
@@ -99,19 +99,19 @@ function shows(number: ExtractedNumber, stored: ReadValue, scale: number): boole
 }
 
 function checkNumber(
-  text: string,
+  text: DirectionText,
   number: ExtractedNumber,
-  direction: Direction,
   cited: readonly ReadValue[],
 ): GroundingProblemCode | null {
   if (number.readings.length === 0) return 'unverifiable';
+  if (isIntervalLevel(text, number)) return null;
 
   const showsInItsUnit = (stored: ReadValue): boolean => {
     const scale = SCALES[stored.unit][number.unit];
     return scale !== undefined && shows(number, stored, scale);
   };
   const sameValue = cited.filter(showsInItsUnit);
-  if (sameValue.some((stored) => signMatches(text, number, stored, direction))) return null;
+  if (sameValue.some((stored) => signMatches(text, number, stored))) return null;
   if (sameValue.length > 0) return 'wrong_sign';
   if (cited.some((stored) => shows(number, stored, 1) || shows(number, stored, 100))) {
     return 'wrong_unit';
@@ -152,12 +152,10 @@ export function checkNumbers(
 ): GroundingProblem[] {
   if (text.length > MAX_TEXT_LENGTH) return [{ code: 'too_long', path, subject: '', excerpt: '' }];
   const { text: normalized, numbers } = extractNumbers(text, ledger);
-  const clauses = splitClauses(normalized);
+  const directions = readDirections(normalized, ledger);
   const problems: GroundingProblem[] = [];
   for (const number of numbers) {
-    const clause = clauses.find(({ end }) => number.start < end);
-    const direction = clause?.direction ?? { decrease: false, increase: false };
-    const code = checkNumber(normalized, number, direction, cited);
+    const code = checkNumber(directions, number, cited);
     if (code === null) continue;
     problems.push({
       code,
@@ -173,7 +171,8 @@ export function checkNumbers(
 /**
  * Deterministic verifier (AC-2.1, AC-2.2): every number of the text must show a cited value,
  * and every citation must be a value read in this run. It lists every problem, up to
- * `MAX_PROBLEMS`. It cannot tell whether the sentence gives the number to the right metric; the eval set covers that.
+ * `MAX_PROBLEMS`. It cannot tell whether the sentence gives the number to the right metric; the
+ * eval set covers that.
  */
 export function verifyText(
   text: string,

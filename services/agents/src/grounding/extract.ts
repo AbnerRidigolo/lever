@@ -96,6 +96,7 @@ const COUNTED = 'usuári[oa]s?|participantes?|visitantes?|clientes?|users?|visit
 const NEXT_WORD = new RegExp(
   `^ (?:${[
     COUNTED,
+    'planejad[oa]s?|planned|do|da|vai|é|inclui',
     'e|ou|a|até|ao|à|na|no|nas|nos|em|com|sem|contra|para|que|mas|porém|enquanto|quando|não|como',
     'é|são|era|eram|foi|foram|está|estão|fica|ficou|sobre|entre',
     'and|or|to|in|on|at|with|without|vs|versus|against|for|from|but|while|when|not|as',
@@ -258,6 +259,20 @@ function readNumeral(text: string, match: RegExpExecArray): ExtractedNumber {
   };
 }
 
+/** `0,55 a 1,93 p.p.`, `entre 0,55 e 1,93 p.p.`: the unit of the end is also the one of the start. */
+function shareRangeUnit(text: string, numbers: readonly ExtractedNumber[]): ExtractedNumber[] {
+  return numbers.map((number, index) => {
+    const end = numbers[index + 1];
+    if (number.unit !== 'none' || (end?.unit !== 'percent' && end?.unit !== 'points'))
+      return number;
+    const between = text.slice(number.end, end.start);
+    const isRange =
+      /^ (?:a|até|to) $/u.test(between) ||
+      (/^ (?:e|and) $/u.test(between) && /(?:entre|between) $/iu.test(text.slice(0, number.start)));
+    return isRange ? { ...number, unit: end.unit } : number;
+  });
+}
+
 const escapeRegExp = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 
 const mask = (text: string, start: number, end: number): string =>
@@ -352,7 +367,10 @@ const ROMAN = new RegExp(
 export function extractNumbers(text: string, options: ExtractOptions): Extraction {
   const normalized = normalizeText(text);
   let rest = maskDates(maskIdentifiers(normalized, options.identifiers), options.dates);
-  const numbers = [...rest.matchAll(DIGITS)].map((match) => readNumeral(rest, match));
+  const numbers = shareRangeUnit(
+    rest,
+    [...rest.matchAll(DIGITS)].map((match) => readNumeral(rest, match)),
+  );
   const unreadable = ({ start, end }: { start: number; end: number }): ExtractedNumber => ({
     text: normalized.slice(start, end),
     start,

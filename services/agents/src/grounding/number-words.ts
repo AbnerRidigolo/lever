@@ -45,6 +45,7 @@ const QUANTITY_STEMS = new RegExp(
 
 const TIMES = words('vezes times');
 const VAGUE_TIMES = words('as algumas muitas varias poucas outras some many several other all at');
+const INCLUDES = words('inclui incluem contem cruza exclui includes include contains crosses');
 const EVERY = words('cada every');
 
 interface Word {
@@ -74,6 +75,11 @@ export function findNumberWords(text: string): { start: number; end: number }[] 
     const previous = found[index - 1]?.folded ?? '';
     const gap = text.slice(found[index]?.end ?? 0, found[index + 1]?.start ?? text.length);
 
+    // `o intervalo inclui o zero` names a point of the scale, not a value read.
+    if (word === 'zero') {
+      const verb = ['o', 'a', 'the'].includes(previous) ? found[index - 2]?.folded : previous;
+      return !INCLUDES.has(verb ?? '');
+    }
     if (SMALL_COUNTS.has(word)) return !(COUNTED_NOUNS.has(next) && gap === ' ');
     if (ONES.has(word)) {
       return (
